@@ -66,11 +66,13 @@ public final class AyuStreamerModeManager: @unchecked Sendable {
 
     private var observer: NSObjectProtocol?
     private weak var blurView: UIVisualEffectView?
+    private var getTopWindow: (() -> UIWindow?)?
     private var isStarted = false
 
     private init() {}
 
-    public func startObserving() {
+    public func startObserving(getTopWindow: @escaping () -> UIWindow?) {
+        self.getTopWindow = getTopWindow
         guard !self.isStarted else { return }
         self.isStarted = true
 
@@ -91,23 +93,18 @@ public final class AyuStreamerModeManager: @unchecked Sendable {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             let enabled = AyuSettings.shared.data.streamerMode
-            let captured = UIScreen.main.isCaptured
+            let window = self.getTopWindow?()
+            let captured = window?.screen.isCaptured ?? false
             if enabled && captured {
-                self.showBlurIfNeeded()
+                self.showBlurIfNeeded(in: window)
             } else {
                 self.hideBlur()
             }
         }
     }
 
-    private func showBlurIfNeeded() {
-        guard self.blurView == nil else { return }
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap(\.windows)
-            .first(where: { $0.isKeyWindow }) else {
-            return
-        }
+    private func showBlurIfNeeded(in window: UIWindow?) {
+        guard self.blurView == nil, let window else { return }
 
         let effect = UIBlurEffect(style: .systemMaterialDark)
         let view = UIVisualEffectView(effect: effect)

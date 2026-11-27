@@ -1123,6 +1123,7 @@ plist_fragment(
 ios_extension(
     name = "ShareExtension",
     entitlements = ":ShareExtensionEntitlements.entitlements",
+    entitlements_validation = "skip",
     bundle_id = "{telegram_bundle_id}.Share".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1230,6 +1231,7 @@ swift_library(
 
 ios_extension(
     name = "NotificationContentExtension",
+    entitlements_validation = "skip",
     bundle_id = "{telegram_bundle_id}.NotificationContent".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1335,6 +1337,7 @@ genrule(
 
 ios_extension(
     name = "WidgetExtension",
+    entitlements_validation = "skip",
     bundle_id = "{telegram_bundle_id}.Widget".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1508,6 +1511,7 @@ ios_unit_test(
 
 ios_extension(
     name = "IntentsExtension",
+    entitlements_validation = "skip",
     bundle_id = "{telegram_bundle_id}.SiriIntents".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1603,6 +1607,7 @@ swift_library(
 
 ios_extension(
     name = "BroadcastUploadExtension",
+    entitlements_validation = "skip",
     bundle_id = "{telegram_bundle_id}.BroadcastUpload".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1664,6 +1669,7 @@ plist_fragment(
 
 ios_extension(
     name = "NotificationServiceExtension" + notificationServiceExtensionVersion,
+    entitlements_validation = "skip",
     bundle_id = "{telegram_bundle_id}.NotificationService".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1918,6 +1924,7 @@ apple_prebuilt_watchos_application(
 
 ios_application(
     name = "Telegram",
+    entitlements_validation = "skip",
     bundle_id = "{telegram_bundle_id}".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
