@@ -146,7 +146,7 @@ public final class AyuSqliteDatabase: @unchecked Sendable {
                 if utf8.isEmpty {
                     _ = sqlite3_bind_text(stmt, paramIndex, "", 0, ayuSqliteTransient)
                 } else {
-                    _ = utf8.withUnsafeBufferPointer { buf in
+                    utf8.withUnsafeBufferPointer { buf in
                         let ptr = UnsafeRawPointer(buf.baseAddress!).assumingMemoryBound(to: CChar.self)
                         _ = sqlite3_bind_text(stmt, paramIndex, ptr, Int32(buf.count), ayuSqliteTransient)
                     }
@@ -155,7 +155,7 @@ public final class AyuSqliteDatabase: @unchecked Sendable {
                 if data.isEmpty {
                     _ = sqlite3_bind_blob(stmt, paramIndex, nil, 0, ayuSqliteTransient)
                 } else {
-                    _ = data.withUnsafeBytes { rawBuf in
+                    data.withUnsafeBytes { rawBuf in
                         _ = sqlite3_bind_blob(stmt, paramIndex, rawBuf.baseAddress, Int32(rawBuf.count), ayuSqliteTransient)
                     }
                 }
