@@ -360,7 +360,7 @@ private func makeSimpleSettingsController(
     let stateSignal = combineLatest(
         context.sharedContext.presentationData,
         AyuSettings.shared.signal,
-        AyuDatabase.shared.changes |> map { Optional<Void>.some(()) } |> restart(with: nil)
+        ayuInitialTriggerSignal(AyuDatabase.shared.changes)
     )
     |> map { presentationData, settings, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let lang = presentationData.strings.baseLanguageCode

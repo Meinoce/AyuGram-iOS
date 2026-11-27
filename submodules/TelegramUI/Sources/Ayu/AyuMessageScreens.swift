@@ -190,8 +190,8 @@ public func ayuDeletedMessagesController(context: AccountContext, peerId: Engine
     let stateSignal = combineLatest(
         context.sharedContext.presentationData,
         searchPromise.get(),
-        AyuDatabase.shared.changes |> map { Optional<Void>.some(()) } |> restart(with: nil),
-        refreshPipe.signal() |> map { Optional<Void>.some(()) } |> restart(with: nil)
+        ayuInitialTriggerSignal(AyuDatabase.shared.changes),
+        ayuInitialTriggerSignal(refreshPipe.signal())
     )
     |> map { presentationData, query, _, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let lang = presentationData.strings.baseLanguageCode
@@ -249,21 +249,6 @@ public func ayuDeletedMessagesController(context: AccountContext, peerId: Engine
         controller?.present(vc, in: .window(.root))
     }
     return controller
-}
-
-private extension Signal {
-    func restart(with initial: Element) -> Signal<Element, Error> {
-        return Signal<Element, Error> { subscriber in
-            subscriber.putNext(initial)
-            return self.start(next: { value in
-                subscriber.putNext(value)
-            }, error: { err in
-                subscriber.putError(err)
-            }, completed: {
-                subscriber.putCompletion()
-            })
-        }
-    }
 }
 
 // MARK: - 2. All Saved Deleted Dialogs Overview
@@ -329,7 +314,7 @@ public func ayuAllDeletedDialogsController(context: AccountContext) -> ViewContr
 
     let stateSignal = combineLatest(
         context.sharedContext.presentationData,
-        AyuDatabase.shared.changes |> map { Optional<Void>.some(()) } |> restart(with: nil)
+        ayuInitialTriggerSignal(AyuDatabase.shared.changes)
     )
     |> mapToSignal { presentationData, _ -> Signal<(ItemListControllerState, (ItemListNodeState, Any)), NoError> in
         let summary = AyuDatabase.shared.allDeletedDialogsSummary(userId: context.account.peerId.toInt64())
@@ -817,7 +802,7 @@ public func ayuQuickFilterController(context: AccountContext, peerId: EnginePeer
     let controller = ItemListController(context: context, state: stateSignal)
     dismissImpl = { [weak controller] in
         if let nav = controller?.navigationController as? NavigationController, nav.viewControllers.count > 1 {
-            nav.popViewController(animated: true)
+            _ = nav.popViewController(animated: true)
         } else {
             controller?.dismiss()
         }

@@ -133,6 +133,10 @@ public final class AyuStreamerModeManager: @unchecked Sendable {
     }
 }
 
+public func ayuInitialTriggerSignal(_ signal: Signal<Void, NoError>) -> Signal<Void?, NoError> {
+    return Signal<Void?, NoError>.single(nil) |> then(signal |> map { Optional<Void>.some(()) })
+}
+
 public func ayuPresentToast(on controller: ViewController?, text: String, context: AccountContext) {
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let undo = UndoOverlayController(

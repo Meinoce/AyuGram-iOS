@@ -2483,7 +2483,13 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
 
         let ayuSettings = AyuSettings.shared.data
         let ayuLang = chatPresentationInterfaceState.strings.baseLanguageCode
-        if customChatContents?.kind != .businessLinkSetup {
+        let ayuIsBusinessLinkSetup: Bool
+        if case let .customChatContents(customContents) = chatPresentationInterfaceState.subject, customContents.kind == .businessLinkSetup {
+            ayuIsBusinessLinkSetup = true
+        } else {
+            ayuIsBusinessLinkSetup = false
+        }
+        if !ayuIsBusinessLinkSetup {
             var ayuItems: [ContextMenuItem] = []
 
             if AyuDatabase.shared.hasRevisions(userId: context.account.peerId.toInt64(), dialogId: message.id.peerId.toInt64(), messageId: message.id.id) {
