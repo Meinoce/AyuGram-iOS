@@ -14,10 +14,8 @@ private let ayuSqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.s
 public final class AyuSqliteDatabase: @unchecked Sendable {
     private let lock = NSLock()
     private var database: Database?
-    private let path: String
 
     public init?(path: String) {
-        self.path = path
         let directory = (path as NSString).deletingLastPathComponent
         if !directory.isEmpty {
             try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: nil)
@@ -146,19 +144,19 @@ public final class AyuSqliteDatabase: @unchecked Sendable {
             case let .text(str):
                 let utf8 = Array(str.utf8)
                 if utf8.isEmpty {
-                    sqlite3_bind_text(stmt, paramIndex, "", 0, ayuSqliteTransient)
+                    _ = sqlite3_bind_text(stmt, paramIndex, "", 0, ayuSqliteTransient)
                 } else {
-                    utf8.withUnsafeBufferPointer { buf in
+                    _ = utf8.withUnsafeBufferPointer { buf in
                         let ptr = UnsafeRawPointer(buf.baseAddress!).assumingMemoryBound(to: CChar.self)
-                        sqlite3_bind_text(stmt, paramIndex, ptr, Int32(buf.count), ayuSqliteTransient)
+                        _ = sqlite3_bind_text(stmt, paramIndex, ptr, Int32(buf.count), ayuSqliteTransient)
                     }
                 }
             case let .data(data):
                 if data.isEmpty {
-                    sqlite3_bind_blob(stmt, paramIndex, nil, 0, ayuSqliteTransient)
+                    _ = sqlite3_bind_blob(stmt, paramIndex, nil, 0, ayuSqliteTransient)
                 } else {
-                    data.withUnsafeBytes { rawBuf in
-                        sqlite3_bind_blob(stmt, paramIndex, rawBuf.baseAddress, Int32(rawBuf.count), ayuSqliteTransient)
+                    _ = data.withUnsafeBytes { rawBuf in
+                        _ = sqlite3_bind_blob(stmt, paramIndex, rawBuf.baseAddress, Int32(rawBuf.count), ayuSqliteTransient)
                     }
                 }
             }
