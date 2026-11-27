@@ -1,0 +1,124 @@
+name: Build AyuGram iOS (.ipa)
+
+on:
+  push:
+    branches: [ master, main ]
+  workflow_dispatch:
+    inputs:
+      api_id:
+        description: 'Telegram API ID (optional, overrides secrets/default)'
+        required: false
+        default: ''
+      api_hash:
+        description: 'Telegram API Hash (optional, overrides secrets/default)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+          fetch-depth: '1'
+
+      - name: Configure Xcode and Bazel
+        run: |
+          DESIRED_XCODE=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+          if [ -d "/Applications/Xcode_${DESIRED_XCODE}.app/Contents/Developer" ]; then
+            sudo xcode-select -s "/Applications/Xcode_${DESIRED_XCODE}.app/Contents/Developer"
+          else
+            LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_XCODE" ]; then
+              sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+            fi
+          fi
+          xcodebuild -version
+
+          if ! command -v bazel >/dev/null 2>&1; then
+            brew install bazelisk
+          fi
+          bazel --version || true
+
+      - name: Prepare build configuration (API credentials)
+        env:
+          INPUT_API_ID: ${{ github.event.inputs.api_id }}
+          INPUT_API_HASH: ${{ github.event.inputs.api_hash }}
+          SECRET_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          SECRET_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          with open("build-system/appstore-configuration.json", "r", encoding="utf-8") as f:
+              cfg = json.load(f)
+          api_id = os.environ.get("INPUT_API_ID") or os.environ.get("SECRET_API_ID") or cfg["api_id"]
+          api_hash = os.environ.get("INPUT_API_HASH") or os.environ.get("SECRET_API_HASH") or cfg["api_hash"]
+          cfg["api_id"] = str(api_id).strip()
+          cfg["api_hash"] = str(api_hash).strip()
+          with open("build-system/ayugram-configuration.json", "w", encoding="utf-8") as f:
+              json.dump(cfg, f, indent=2)
+          print("Configured bundle_id:", cfg["bundle_id"], "api_id set:", bool(cfg["api_id"]))
+          PY
+
+      - name: Create canonical source directory
+        run: |
+          sudo mkdir -p /Users/Shared
+          sudo rm -rf /Users/Shared/telegram-ios
+          cp -R "$GITHUB_WORKSPACE" /Users/Shared/telegram-ios
+
+      - name: Build AyuGram .ipa
+        run: |
+          set -euo pipefail
+          SOURCE_DIR=/Users/Shared/telegram-ios
+          BAZEL_USER_ROOT="/private/var/tmp/_bazel_containerhost"
+          cd "$SOURCE_DIR"
+
+          BUILD_NUMBER_OFFSET="$(cat build_number_offset)"
+          APP_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')
+          COMMIT_COUNT=$(git rev-list --count HEAD || echo 1)
+          BUILD_NUMBER=$((COMMIT_COUNT + BUILD_NUMBER_OFFSET))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+
+          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+          python3 -u build-system/Make/Make.py \
+            --bazelUserRoot="$BAZEL_USER_ROOT" \
+            --overrideXcodeVersion \
+            build \
+            --configurationPath="build-system/ayugram-configuration.json" \
+            --codesigningInformationPath=build-system/fake-codesigning \
+            --configuration=release_arm64 \
+            --buildNumber="$BUILD_NUMBER"
+
+          OUTPUT_PATH="$GITHUB_WORKSPACE/build/artifacts"
+          rm -rf "$OUTPUT_PATH"
+          mkdir -p "$OUTPUT_PATH"
+          IPA_FILE=$(find bazel-out -name "Telegram.ipa" | head -n 1)
+          if [ -z "$IPA_FILE" ]; then
+            echo "ERROR: Telegram.ipa not produced"
+            exit 1
+          fi
+          cp "$IPA_FILE" "$OUTPUT_PATH/AyuGram.ipa"
+          ls -lh "$OUTPUT_PATH/AyuGram.ipa"
+
+      - name: Upload AyuGram.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AyuGram-iOS-ipa
+          path: build/artifacts/AyuGram.ipa
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ayugram-${{ env.APP_VERSION }}-b${{ env.BUILD_NUMBER }}
+          name: AyuGram iOS ${{ env.APP_VERSION }} (Build ${{ env.BUILD_NUMBER }})
+          body: Unsigned sideloadable `.ipa` of AyuGram iOS (${{ env.APP_VERSION }}). Install via AltStore, SideStore, Sideloadly, or TrollStore.
+          files: build/artifacts/AyuGram.ipa
