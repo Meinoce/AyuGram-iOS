@@ -24,6 +24,7 @@ public struct AyuMessageSnapshot {
         var editTs: Int32?
         var viewCount: Int32?
         var fwdSourceId: MessageId?
+        var replyMsgId: MessageId?
         for attr in msg.attributes {
             if let editAttr = attr as? EditedMessageAttribute {
                 editTs = editAttr.date
@@ -31,6 +32,8 @@ public struct AyuMessageSnapshot {
                 viewCount = Int32(viewsAttr.count)
             } else if let fwdAttr = attr as? ForwardSourceInfoAttribute {
                 fwdSourceId = fwdAttr.messageId
+            } else if let replyAttr = attr as? ReplyMessageAttribute {
+                replyMsgId = replyAttr.messageId
             }
         }
         self.editDate = editTs
@@ -38,7 +41,7 @@ public struct AyuMessageSnapshot {
         self.forwardAuthor = msg.forwardInfo?.author.map(EnginePeer.init)
         self.forwardSignature = msg.forwardInfo?.authorSignature
         self.forwardSourceMessageId = fwdSourceId
-        self.replyToMessageId = msg.replyToMessageId
+        self.replyToMessageId = replyMsgId
         self.groupingKey = msg.groupingKey
 
         var summary = ""
@@ -47,7 +50,7 @@ public struct AyuMessageSnapshot {
                 summary = "[Photo]"
                 break
             } else if let file = media as? TelegramMediaFile {
-                if file.isSticker { summary = file.stickerDisplayText ?? "[Sticker]" }
+                if file.isSticker { summary = TelegramMediaFile.Accessor(file).stickerDisplayText ?? "[Sticker]" }
                 else if file.isVoice { summary = "[Voice Message]" }
                 else if file.isVideo { summary = "[Video]" }
                 else { summary = file.fileName ?? "[File]" }

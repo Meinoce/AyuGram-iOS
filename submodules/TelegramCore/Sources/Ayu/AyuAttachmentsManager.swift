@@ -36,7 +36,7 @@ public final class AyuAttachmentsManager: @unchecked Sendable {
             } else if let file = media as? TelegramMediaFile {
                 if file.isSticker {
                     mediaType = "sticker"
-                    summary = file.stickerDisplayText ?? "Sticker"
+                    summary = TelegramMediaFile.Accessor(file).stickerDisplayText ?? "Sticker"
                 } else if file.isVoice {
                     mediaType = "voice"
                     summary = "Voice message"
