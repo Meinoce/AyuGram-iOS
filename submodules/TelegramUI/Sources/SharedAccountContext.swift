@@ -3119,11 +3119,11 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
 
     public func makeAyuMessageDetailsController(context: AccountContext, message: EngineMessage) -> ViewController {
-        return ayuMessageDetailsController(context: context, message: message._asMessage())
+        return ayuMessageDetailsController(context: context, message: message)
     }
 
     public func makeAyuEditsHistoryController(context: AccountContext, message: EngineMessage) -> ViewController {
-        return ayuEditsHistoryController(context: context, message: message._asMessage())
+        return ayuEditsHistoryController(context: context, message: message)
     }
 
     public func makeAyuQuickFilterController(context: AccountContext, peerId: EnginePeer.Id?, initialPattern: String?) -> ViewController {

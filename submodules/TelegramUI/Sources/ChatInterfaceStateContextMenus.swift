@@ -2491,7 +2491,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
                 }, action: { _, f in
                     f(.default)
-                    controllerInteraction.navigationController()?.pushViewController(ayuEditsHistoryController(context: context, message: message))
+                    controllerInteraction.navigationController()?.pushViewController(ayuEditsHistoryController(context: context, message: EngineMessage(message)))
                 })))
             }
 
@@ -2526,7 +2526,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Info"), color: theme.actionSheet.primaryTextColor)
                 }, action: { _, f in
                     f(.default)
-                    controllerInteraction.navigationController()?.pushViewController(ayuMessageDetailsController(context: context, message: message))
+                    controllerInteraction.navigationController()?.pushViewController(ayuMessageDetailsController(context: context, message: EngineMessage(message)))
                 })))
             }
 
@@ -2536,7 +2536,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 }, action: { _, f in
                     f(.default)
                     let topVc = controllerInteraction.navigationController()?.topViewController as? ViewController
-                    ayuPresentMessageShot(context: context, message: message, from: topVc)
+                    ayuPresentMessageShot(context: context, message: EngineMessage(message), from: topVc)
                 })))
             }
 

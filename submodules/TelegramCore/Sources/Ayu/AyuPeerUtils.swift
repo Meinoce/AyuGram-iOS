@@ -1,6 +1,63 @@
 import Foundation
 import Postbox
 
+public struct AyuMessageSnapshot {
+    public let id: MessageId
+    public let timestamp: Int32
+    public let text: String
+    public let author: EnginePeer?
+    public let editDate: Int32?
+    public let views: Int32?
+    public let forwardAuthor: EnginePeer?
+    public let forwardSignature: String?
+    public let forwardSourceMessageId: MessageId?
+    public let replyToMessageId: MessageId?
+    public let groupingKey: Int64?
+    public let mediaSummary: String
+
+    public init(_ engineMessage: EngineMessage) {
+        let msg = engineMessage._asMessage()
+        self.id = msg.id
+        self.timestamp = msg.timestamp
+        self.text = msg.text
+        self.author = msg.author.map(EnginePeer.init)
+        var editTs: Int32?
+        var viewCount: Int32?
+        var fwdSourceId: MessageId?
+        for attr in msg.attributes {
+            if let editAttr = attr as? EditedMessageAttribute {
+                editTs = editAttr.date
+            } else if let viewsAttr = attr as? ViewCountMessageAttribute {
+                viewCount = Int32(viewsAttr.count)
+            } else if let fwdAttr = attr as? ForwardSourceInfoAttribute {
+                fwdSourceId = fwdAttr.messageId
+            }
+        }
+        self.editDate = editTs
+        self.views = viewCount
+        self.forwardAuthor = msg.forwardInfo?.author.map(EnginePeer.init)
+        self.forwardSignature = msg.forwardInfo?.authorSignature
+        self.forwardSourceMessageId = fwdSourceId
+        self.replyToMessageId = msg.replyToMessageId
+        self.groupingKey = msg.groupingKey
+
+        var summary = ""
+        for media in msg.media {
+            if media is TelegramMediaImage {
+                summary = "[Photo]"
+                break
+            } else if let file = media as? TelegramMediaFile {
+                if file.isSticker { summary = file.stickerDisplayText ?? "[Sticker]" }
+                else if file.isVoice { summary = "[Voice Message]" }
+                else if file.isVideo { summary = "[Video]" }
+                else { summary = file.fileName ?? "[File]" }
+                break
+            }
+        }
+        self.mediaSummary = summary
+    }
+}
+
 public struct AyuPeerUtils {
     /// Formats a PeerId according to the selected AyuPeerIdDisplay mode (Bot API or Telegram API).
     public static func formattedPeerId(_ peerId: PeerId, mode: AyuPeerIdDisplay) -> String? {

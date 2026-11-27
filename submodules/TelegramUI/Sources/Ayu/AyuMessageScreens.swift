@@ -3,7 +3,6 @@ import UIKit
 import Display
 import AsyncDisplayKit
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramPresentationData
 import ItemListUI
@@ -131,7 +130,7 @@ private final class AyuDeletedMessagesActions {
     }
 }
 
-public func ayuDeletedMessagesController(context: AccountContext, peerId: PeerId, title: String) -> ViewController {
+public func ayuDeletedMessagesController(context: AccountContext, peerId: EnginePeer.Id, title: String) -> ViewController {
     let searchPromise = ValuePromise<String>("", ignoreRepeated: true)
     let refreshPipe = ValuePipe<Void>()
     var presentImpl: ((ViewController) -> Void)?
@@ -324,7 +323,7 @@ private enum AyuDialogsEntry: ItemListNodeEntry {
 public func ayuAllDeletedDialogsController(context: AccountContext) -> ViewController {
     var pushImpl: ((ViewController) -> Void)?
     let openDialog: (Int64, String) -> Void = { rawPeerId, title in
-        let peerId = PeerId(rawPeerId)
+        let peerId = EnginePeer.Id(rawPeerId)
         pushImpl?(ayuDeletedMessagesController(context: context, peerId: peerId, title: title))
     }
 
@@ -334,17 +333,15 @@ public func ayuAllDeletedDialogsController(context: AccountContext) -> ViewContr
     )
     |> mapToSignal { presentationData, _ -> Signal<(ItemListControllerState, (ItemListNodeState, Any)), NoError> in
         let summary = AyuDatabase.shared.allDeletedDialogsSummary(userId: context.account.peerId.toInt64())
-        return context.account.postbox.transaction { transaction -> [Int64: String] in
-            var map: [Int64: String] = [:]
+        let peerKeys = summary.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0.dialogId)) }
+        return context.engine.data.get(EngineDataMap(peerKeys))
+        |> map { peersMap -> (ItemListControllerState, (ItemListNodeState, Any)) in
+            var titles: [Int64: String] = [:]
             for item in summary {
-                if let peer = transaction.getPeer(PeerId(item.dialogId)) {
-                    let enginePeer = EnginePeer(peer)
-                    map[item.dialogId] = enginePeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+                if let maybePeer = peersMap[EnginePeer.Id(item.dialogId)], let peer = maybePeer {
+                    titles[item.dialogId] = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
                 }
             }
-            return map
-        }
-        |> map { titles -> (ItemListControllerState, (ItemListNodeState, Any)) in
             let lang = presentationData.strings.baseLanguageCode
             var entries: [AyuDialogsEntry] = []
             if summary.isEmpty {
@@ -432,7 +429,7 @@ private enum AyuEditsEntry: ItemListNodeEntry {
     }
 }
 
-public func ayuEditsHistoryController(context: AccountContext, message: Message) -> ViewController {
+public func ayuEditsHistoryController(context: AccountContext, message: EngineMessage) -> ViewController {
     var controllerRef: ViewController?
     let onCopy: (String) -> Void = { text in
         UIPasteboard.general.string = text
@@ -527,7 +524,8 @@ private enum AyuDetailsEntry: ItemListNodeEntry {
     }
 }
 
-public func ayuMessageDetailsController(context: AccountContext, message: Message) -> ViewController {
+public func ayuMessageDetailsController(context: AccountContext, message: EngineMessage) -> ViewController {
+    let snap = AyuMessageSnapshot(message)
     var controllerRef: ViewController?
     let onCopy: (String) -> Void = { value in
         UIPasteboard.general.string = value
@@ -543,43 +541,43 @@ public func ayuMessageDetailsController(context: AccountContext, message: Messag
     |> map { presentationData -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let lang = presentationData.strings.baseLanguageCode
         var rows: [(String, String)] = []
-        rows.append(("Message ID", "\(message.id.id)"))
-        if let tgId = AyuPeerUtils.formattedPeerId(message.id.peerId, mode: .telegramApi) {
+        rows.append(("Message ID", "\(snap.id.id)"))
+        if let tgId = AyuPeerUtils.formattedPeerId(snap.id.peerId, mode: .telegramApi) {
             rows.append(("Dialog ID (Telegram API)", tgId))
         }
-        if let botId = AyuPeerUtils.formattedPeerId(message.id.peerId, mode: .botApi) {
+        if let botId = AyuPeerUtils.formattedPeerId(snap.id.peerId, mode: .botApi) {
             rows.append(("Dialog ID (Bot API)", botId))
         }
-        if let author = message.author {
-            rows.append(("Author", "\(EnginePeer(author).displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)) (\(author.id.id._internalGetInt64Value()))"))
+        if let author = snap.author {
+            rows.append(("Author", "\(author.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)) (\(author.id.id._internalGetInt64Value()))"))
             if let created = AyuPeerUtils.estimatedCreationDate(peerId: author.id, languageCode: lang) {
                 rows.append((AyuStrings.get("AccountCreationDate", languageCode: lang), created))
             }
         }
-        rows.append(("Date", formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))))
-        for attr in message.attributes {
-            if let editAttr = attr as? EditedMessageAttribute {
-                rows.append(("Edited Date", formatter.string(from: Date(timeIntervalSince1970: TimeInterval(editAttr.date)))))
-            } else if let viewsAttr = attr as? ViewCountMessageAttribute {
-                rows.append(("Views", "\(viewsAttr.count)"))
-            } else if let fwdAttr = attr as? ForwardSourceInfoAttribute {
-                rows.append(("Forward Source Msg ID", "\(fwdAttr.messageId.id)"))
-            }
+        rows.append(("Date", formatter.string(from: Date(timeIntervalSince1970: TimeInterval(snap.timestamp)))))
+        if let editTs = snap.editDate {
+            rows.append(("Edited Date", formatter.string(from: Date(timeIntervalSince1970: TimeInterval(editTs)))))
         }
-        if let fwdInfo = message.forwardInfo {
-            let fwdName = fwdInfo.author.map { EnginePeer($0).displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) } ?? (fwdInfo.authorSignature ?? "Unknown")
+        if let viewCount = snap.views {
+            rows.append(("Views", "\(viewCount)"))
+        }
+        if let fwdSourceId = snap.forwardSourceMessageId {
+            rows.append(("Forward Source Msg ID", "\(fwdSourceId.id)"))
+        }
+        if snap.forwardAuthor != nil || snap.forwardSignature != nil {
+            let fwdName = snap.forwardAuthor?.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) ?? (snap.forwardSignature ?? "Unknown")
             rows.append(("Forwarded From", fwdName))
         }
-        if let reply = message.replyToMessageId {
+        if let reply = snap.replyToMessageId {
             rows.append(("Reply To Msg ID", "\(reply.id)"))
         }
-        if let groupedId = message.groupingKey {
+        if let groupedId = snap.groupingKey {
             rows.append(("Grouped ID", "\(groupedId)"))
         }
-        if let spyRead = AyuDatabase.shared.spyReadDate(userId: context.account.peerId.toInt64(), dialogId: message.id.peerId.toInt64(), messageId: message.id.id) {
+        if let spyRead = AyuDatabase.shared.spyReadDate(userId: context.account.peerId.toInt64(), dialogId: snap.id.peerId.toInt64(), messageId: snap.id.id) {
             rows.append((AyuStrings.get("SpySaveReadMarks", languageCode: lang), formatter.string(from: Date(timeIntervalSince1970: TimeInterval(spyRead)))))
         }
-        if let authorId = message.author?.id, let spyOnline = AyuDatabase.shared.spyLocalOnlineDate(peerId: authorId.toInt64()) {
+        if let authorId = snap.author?.id, let spyOnline = AyuDatabase.shared.spyLocalOnlineDate(peerId: authorId.toInt64()) {
             rows.append((AyuStrings.get("SpySaveLocalOnline", languageCode: lang), formatter.string(from: Date(timeIntervalSince1970: TimeInterval(spyOnline)))))
         }
 
@@ -709,7 +707,7 @@ private enum AyuQuickFilterEntry: ItemListNodeEntry {
     }
 }
 
-public func ayuQuickFilterController(context: AccountContext, peerId: PeerId?, initialPattern: String?) -> ViewController {
+public func ayuQuickFilterController(context: AccountContext, peerId: EnginePeer.Id?, initialPattern: String?) -> ViewController {
     let escaped = initialPattern.map { NSRegularExpression.escapedPattern(for: $0) } ?? ""
     struct State: Equatable {
         var pattern: String
@@ -832,27 +830,19 @@ public func ayuQuickFilterController(context: AccountContext, peerId: PeerId?, i
 
 // MARK: - 6. Message Shot Generator
 
-public func ayuPresentMessageShot(context: AccountContext, message: Message, from controller: ViewController?) {
+public func ayuPresentMessageShot(context: AccountContext, message: EngineMessage, from controller: ViewController?) {
+    let snap = AyuMessageSnapshot(message)
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let settings = AyuSettings.shared.data
     let lang = presentationData.strings.baseLanguageCode
 
-    let authorName = message.author.map {
-        EnginePeer($0).displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+    let authorName = snap.author.map {
+        $0.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
     } ?? "Telegram"
 
-    var body = message.text
+    var body = snap.text
     if body.isEmpty {
-        for media in message.media {
-            if media is TelegramMediaImage {
-                body = "[Photo]"
-            } else if let file = media as? TelegramMediaFile {
-                if file.isSticker { body = file.stickerDisplayText ?? "[Sticker]" }
-                else if file.isVoice { body = "[Voice Message]" }
-                else if file.isVideo { body = "[Video]" }
-                else { body = file.fileName ?? "[File]" }
-            }
-        }
+        body = snap.mediaSummary
     }
     if body.isEmpty {
         body = "[Message]"
@@ -860,7 +850,7 @@ public func ayuPresentMessageShot(context: AccountContext, message: Message, fro
 
     let formatter = DateFormatter()
     formatter.dateFormat = "HH:mm • dd.MM.yyyy"
-    let dateText = settings.shotShowDate ? formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp))) : ""
+    let dateText = settings.shotShowDate ? formatter.string(from: Date(timeIntervalSince1970: TimeInterval(snap.timestamp))) : ""
 
     let image = renderMessageShotImage(
         authorName: authorName,
