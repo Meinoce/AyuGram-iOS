@@ -2484,7 +2484,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         let ayuSettings = AyuSettings.shared.data
         let ayuLang = chatPresentationInterfaceState.strings.baseLanguageCode
         let ayuIsBusinessLinkSetup: Bool
-        if case let .customChatContents(customContents) = chatPresentationInterfaceState.subject, customContents.kind == .businessLinkSetup {
+        if case let .customChatContents(customContents) = chatPresentationInterfaceState.subject, case .businessLinkSetup = customContents.kind {
             ayuIsBusinessLinkSetup = true
         } else {
             ayuIsBusinessLinkSetup = false
