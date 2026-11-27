@@ -328,51 +328,70 @@ public final class ShareScreen: ViewControllerComponentContainer {
     private let animateOut = ActionSlot<Action<()>>()
     fileprivate var caption = NSAttributedString(string: "")
 
-    public init(context: AccountContext, subject: Subject, externalShare: Bool = true, presetText: String? = nil, shareStory: (() -> Void)? = nil, preferredAction: ShareControllerPreferredAction = .default, externalShareSubject: ShareControllerSubject? = nil, shareAsLink: Bool = false, forceTheme: PresentationTheme? = nil, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)? = nil, externalConfiguration: ShareScreenExternalConfiguration? = nil, mediaParameters: ShareControllerSubject.MediaParameters? = nil, segmentedValues: [ShareScreenSegmentedValue]? = nil, collectibleItemInfo: TelegramCollectibleItemInfo? = nil, forcedActionTitle: String? = nil, showInChat: ((EngineRawMessage) -> Void)? = nil, immediatePeerId: EnginePeer.Id? = nil) {
-        self.externalConfiguration = externalConfiguration
-        self.context = context
-        var subject = subject
-        if let segmentedValues, let first = segmentedValues.first {
-            subject = first.subject
-        }
-        self.subject = subject
-        self.mediaParameters = mediaParameters
-        self.segmentedValues = segmentedValues.flatMap { $0.isEmpty ? nil : $0 }
-        self.collectibleItemInfo = collectibleItemInfo
-        self.forcedActionTitle = forcedActionTitle
-        self.shareStory = shareStory
-        var preferredAction = preferredAction
+    private static func resolvePreferredAction(
+        context: AccountContext,
+        subject: Subject,
+        preferredAction: ShareControllerPreferredAction,
+        updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?,
+        showInChat: ((EngineRawMessage) -> Void)?
+    ) -> ShareControllerPreferredAction {
         if case .default = preferredAction, let showInChat, case let .messages(messages) = subject, messages.count == 1, let message = messages.first {
             let title = (updatedPresentationData?.initial ?? context.sharedContext.currentPresentationData.with { $0 }).strings.SharedMedia_ViewInChat
-            preferredAction = .custom(action: ShareControllerAction(title: title, action: {
+            return .custom(action: ShareControllerAction(title: title, action: {
                 showInChat(message)
             }))
         }
-        self.preferredAction = preferredAction
-        self.externalShareSubject = externalShareSubject
-        self.shareAsLink = shareAsLink
-        self.model = ShareScreenState(context: context)
-        self.model.defersItemsUntilFirstLoad = externalConfiguration != nil
-        self.sender = ShareScreenSendCoordinator(context: context, subject: subject)
-        let contentReady = self.contentReady
-        self.model.firstLoadCompleted = {
-            contentReady.set(.single(true))
-        }
-        self.caption = NSAttributedString(string: presetText ?? "")
-        super.init(context: context, component: ShareScreenComponent(model: self.model, sender: self.sender, externalShare: externalShare, initialCaption: self.caption, hasStory: shareStory != nil, animateOut: self.animateOut), navigationBarAppearance: .none, statusBarStyle: .ignore, theme: forceTheme.map { .custom($0) } ?? .default, updatedPresentationData: updatedPresentationData)
+        return preferredAction
+    }
+
+    private func configureAfterInit(externalConfiguration: ShareScreenExternalConfiguration?, immediatePeerId: EnginePeer.Id?) {
         self.navigationPresentation = .flatModal
         self.configureSender()
         if let externalConfiguration {
-            self.accountInUse.set(externalConfiguration.environment.setAccountUserInterfaceInUse(id: context.account.id))
+            self.accountInUse.set(externalConfiguration.environment.setAccountUserInterfaceInUse(id: self.context.account.id))
         }
         if let peerId = externalConfiguration?.immediatePeerId ?? immediatePeerId {
-            self.peerDisposable.set((context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            self.peerDisposable.set((self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
             |> deliverOnMainQueue).start(next: { [weak self] peer in
                 guard let self, let peer else { return }
                 self.select(peer)
             }))
         }
         self.configureCopy()
+    }
+
+    public init(context: AccountContext, subject: Subject, externalShare: Bool = true, presetText: String? = nil, shareStory: (() -> Void)? = nil, preferredAction: ShareControllerPreferredAction = .default, externalShareSubject: ShareControllerSubject? = nil, shareAsLink: Bool = false, forceTheme: PresentationTheme? = nil, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)? = nil, externalConfiguration: ShareScreenExternalConfiguration? = nil, mediaParameters: ShareControllerSubject.MediaParameters? = nil, segmentedValues: [ShareScreenSegmentedValue]? = nil, collectibleItemInfo: TelegramCollectibleItemInfo? = nil, forcedActionTitle: String? = nil, showInChat: ((EngineRawMessage) -> Void)? = nil, immediatePeerId: EnginePeer.Id? = nil) {
+        self.externalConfiguration = externalConfiguration
+        self.context = context
+        let resolvedSubject = segmentedValues?.first?.subject ?? subject
+        self.subject = resolvedSubject
+        self.mediaParameters = mediaParameters
+        self.segmentedValues = segmentedValues.flatMap { $0.isEmpty ? nil : $0 }
+        self.collectibleItemInfo = collectibleItemInfo
+        self.forcedActionTitle = forcedActionTitle
+        self.shareStory = shareStory
+        self.preferredAction = Self.resolvePreferredAction(
+            context: context,
+            subject: resolvedSubject,
+            preferredAction: preferredAction,
+            updatedPresentationData: updatedPresentationData,
+            showInChat: showInChat
+        )
+        self.externalShareSubject = externalShareSubject
+        self.shareAsLink = shareAsLink
+        let model = ShareScreenState(context: context)
+        model.defersItemsUntilFirstLoad = externalConfiguration != nil
+        self.model = model
+        let sender = ShareScreenSendCoordinator(context: context, subject: resolvedSubject)
+        self.sender = sender
+        let contentReady = self.contentReady
+        model.firstLoadCompleted = {
+            contentReady.set(.single(true))
+        }
+        let initialCaption = NSAttributedString(string: presetText ?? "")
+        self.caption = initialCaption
+        super.init(context: context, component: ShareScreenComponent(model: model, sender: sender, externalShare: externalShare, initialCaption: initialCaption, hasStory: shareStory != nil, animateOut: self.animateOut), navigationBarAppearance: .none, statusBarStyle: .ignore, theme: forceTheme.map { .custom($0) } ?? .default, updatedPresentationData: updatedPresentationData)
+        self.configureAfterInit(externalConfiguration: externalConfiguration, immediatePeerId: immediatePeerId)
     }
 
     private func configureCopy() {
