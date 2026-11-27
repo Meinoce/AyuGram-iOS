@@ -86,6 +86,9 @@ jobs:
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
 
+          OUTPUT_PATH="$GITHUB_WORKSPACE/build/artifacts"
+          rm -rf "$OUTPUT_PATH"
+
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
           python3 -u build-system/Make/Make.py \
             --bazelUserRoot="$BAZEL_USER_ROOT" \
@@ -94,17 +97,14 @@ jobs:
             --configurationPath="build-system/ayugram-configuration.json" \
             --codesigningInformationPath=build-system/fake-codesigning \
             --configuration=release_arm64 \
-            --buildNumber="$BUILD_NUMBER"
+            --buildNumber="$BUILD_NUMBER" \
+            --outputBuildArtifactsPath="$OUTPUT_PATH"
 
-          OUTPUT_PATH="$GITHUB_WORKSPACE/build/artifacts"
-          rm -rf "$OUTPUT_PATH"
-          mkdir -p "$OUTPUT_PATH"
-          IPA_FILE=$(find bazel-out -name "Telegram.ipa" | head -n 1)
-          if [ -z "$IPA_FILE" ]; then
+          if [ ! -f "$OUTPUT_PATH/Telegram.ipa" ]; then
             echo "ERROR: Telegram.ipa not produced"
             exit 1
           fi
-          cp "$IPA_FILE" "$OUTPUT_PATH/AyuGram.ipa"
+          mv "$OUTPUT_PATH/Telegram.ipa" "$OUTPUT_PATH/AyuGram.ipa"
           ls -lh "$OUTPUT_PATH/AyuGram.ipa"
 
       - name: Upload AyuGram.ipa Artifact
@@ -118,7 +118,7 @@ jobs:
         if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ayugram-${{ env.APP_VERSION }}-b${{ env.BUILD_NUMBER }}
+          tag_name: ayugram-${{ env.APP_VERSION }}-b${{ env.BUILD_NUMBER }}-${{ github.run_number }}
           name: AyuGram iOS ${{ env.APP_VERSION }} (Build ${{ env.BUILD_NUMBER }})
           body: Unsigned sideloadable `.ipa` of AyuGram iOS (${{ env.APP_VERSION }}). Install via AltStore, SideStore, Sideloadly, or TrollStore.
           files: build/artifacts/AyuGram.ipa
