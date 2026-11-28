@@ -4139,7 +4139,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             
             let ayuSettings = AyuSettings.shared.data
             let isPremium = peerView.peers[peerView.peerId].map { $0.isPremium || ayuSettings.localPremium }
-            strongSelf.isPremium = isPremium
+            strongSelf.isPremium = isPremium ?? ayuSettings.localPremium
             
             let (_, items) = countAndFilterItems
             var filterItems: [ChatListFilterTabEntry] = []
