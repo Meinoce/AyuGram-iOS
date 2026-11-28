@@ -292,7 +292,7 @@ private func chatListFilterPresetListControllerEntries(presentationData: Present
             }
             if case let .filter(_, title, _, _) = filter {
                 folderCount += 1
-                entries.append(.preset(index: PresetIndex(value: entries.count), title: title, label: chatCount == 0 ? "" : "\(chatCount)", preset: filter, canBeReordered: filters.count > 1, canBeDeleted: true, isEditing: state.isEditing, isAllChats: false, isDisabled: !isPremium && folderCount > limits.maxFoldersCount, displayTags: effectiveDisplayTags == true))
+                entries.append(.preset(index: PresetIndex(value: entries.count), title: title, label: chatCount == 0 ? "" : "\(chatCount)", preset: filter, canBeReordered: filters.count > 1, canBeDeleted: true, isEditing: state.isEditing, isAllChats: false, isDisabled: !isPremium && !AyuSettings.shared.data.localPremium && folderCount > limits.maxFoldersCount, displayTags: effectiveDisplayTags == true))
             }
         }
         
@@ -365,7 +365,7 @@ public func chatListFilterPresetListController(context: AccountContext, mode: Ch
             filtersWithCounts.get() |> take(1)
         ).start(next: { result, filters in
             let (accountPeer, limits, premiumLimits) = result
-            let isPremium = accountPeer?.isPremium ?? false
+            let isPremium = (accountPeer?.isPremium ?? false) || AyuSettings.shared.data.localPremium
             
             let filters = filters.filter { filter in
                 if case .allChats = filter.0 {
@@ -417,7 +417,7 @@ public func chatListFilterPresetListController(context: AccountContext, mode: Ch
             filtersWithCounts.get() |> take(1)
         ).start(next: { result, filters in
             let (accountPeer, limits, premiumLimits) = result
-            let isPremium = accountPeer?.isPremium ?? false
+            let isPremium = (accountPeer?.isPremium ?? false) || AyuSettings.shared.data.localPremium
             
             let filters = filters.filter { filter in
                 if case .allChats = filter.0 {

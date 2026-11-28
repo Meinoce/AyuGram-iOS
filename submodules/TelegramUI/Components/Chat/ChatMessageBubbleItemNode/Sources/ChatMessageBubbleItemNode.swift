@@ -3656,8 +3656,21 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             lastNodeTopPosition = .None(.Both)
         }
         
+        let ayuReactionsData = AyuSettings.shared.data
+        let ayuReactionsAllowed: Bool
+        if let ch = item.message.peers[item.message.id.peerId] as? TelegramChannel {
+            if case .broadcast = ch.info {
+                ayuReactionsAllowed = ayuReactionsData.showChannelReactions
+            } else {
+                ayuReactionsAllowed = ayuReactionsData.showGroupReactions
+            }
+        } else if item.message.peers[item.message.id.peerId] is TelegramGroup {
+            ayuReactionsAllowed = ayuReactionsData.showGroupReactions
+        } else {
+            ayuReactionsAllowed = ayuReactionsData.showPrivateChatReactions
+        }
         var reactionButtonsFinalize: ((CGFloat) -> (CGSize, (_ animation: ListViewItemUpdateAnimation) -> ChatMessageReactionButtonsNode))?
-        if !bubbleReactions.reactions.isEmpty && !item.presentationData.isPreview {
+        if ayuReactionsAllowed && !bubbleReactions.reactions.isEmpty && !item.presentationData.isPreview {
             var centerAligned = false
             for media in item.message.media {
                 if let action = media as? TelegramMediaAction {

@@ -227,16 +227,20 @@ extension PeerInfoScreenNode {
                 guard let strongSelf = self else {
                     return
                 }
-                var maximumAvailableAccounts: Int = 3
-                if accountAndPeer?.1.isPremium == true && !strongSelf.context.account.testingEnvironment {
-                    maximumAvailableAccounts = 4
-                }
-                var count: Int = 1
-                for (accountContext, peer, _) in accountsAndPeers {
-                    if !accountContext.account.testingEnvironment {
-                        if peer.isPremium {
+                var maximumAvailableAccounts: Int = AyuSettings.shared.data.localPremium ? 100 : 3
+                if !AyuSettings.shared.data.localPremium {
+                    if accountAndPeer?.1.isPremium == true && !strongSelf.context.account.testingEnvironment {
+                        maximumAvailableAccounts = 4
+                    }
+                    for (accountContext, peer, _) in accountsAndPeers {
+                        if !accountContext.account.testingEnvironment && peer.isPremium {
                             maximumAvailableAccounts = 4
                         }
+                    }
+                }
+                var count: Int = 1
+                for (accountContext, _, _) in accountsAndPeers {
+                    if !accountContext.account.testingEnvironment {
                         count += 1
                     }
                 }

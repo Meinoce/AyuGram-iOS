@@ -61,6 +61,11 @@ jobs:
           api_hash = os.environ.get("INPUT_API_HASH") or os.environ.get("SECRET_API_HASH") or cfg["api_hash"]
           cfg["api_id"] = str(api_id).strip()
           cfg["api_hash"] = str(api_hash).strip()
+          # Use an independent bundle ID and disable Apple-private capabilities so sideloaders (ESign, SideStore, AltStore) succeed
+          cfg["bundle_id"] = "one.ayugram.ios"
+          cfg["enable_icloud"] = False
+          cfg["enable_siri"] = False
+          cfg["app_specific_url_scheme"] = "ayugram"
           with open("build-system/ayugram-configuration.json", "w", encoding="utf-8") as f:
               json.dump(cfg, f, indent=2)
           print("Configured bundle_id:", cfg["bundle_id"], "api_id set:", bool(cfg["api_id"]))
@@ -105,13 +110,28 @@ jobs:
             exit 1
           fi
           mv "$OUTPUT_PATH/Telegram.ipa" "$OUTPUT_PATH/AyuGram.ipa"
-          ls -lh "$OUTPUT_PATH/AyuGram.ipa"
+
+          # Create a single-bundle Lite IPA (without PlugIns/Watch extensions) for ESign/distribution certs
+          python3 - "$OUTPUT_PATH/AyuGram.ipa" "$OUTPUT_PATH/AyuGram-ESign-Lite.ipa" <<'PY'
+          import sys, zipfile
+          src_ipa, dst_ipa = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(src_ipa, "r") as zin, zipfile.ZipFile(dst_ipa, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+              for info in zin.infolist():
+                  norm = info.filename.replace("\\", "/")
+                  if "/PlugIns/" in norm or norm.endswith("/PlugIns") or "/Watch/" in norm or norm.endswith("/Watch"):
+                      continue
+                  zout.writestr(info, zin.read(info.filename))
+          PY
+
+          ls -lh "$OUTPUT_PATH/AyuGram.ipa" "$OUTPUT_PATH/AyuGram-ESign-Lite.ipa"
 
       - name: Upload AyuGram.ipa Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AyuGram-iOS-ipa
-          path: build/artifacts/AyuGram.ipa
+          path: |
+            build/artifacts/AyuGram.ipa
+            build/artifacts/AyuGram-ESign-Lite.ipa
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -120,5 +140,10 @@ jobs:
         with:
           tag_name: ayugram-${{ env.APP_VERSION }}-b${{ env.BUILD_NUMBER }}-${{ github.run_number }}
           name: AyuGram iOS ${{ env.APP_VERSION }} (Build ${{ env.BUILD_NUMBER }})
-          body: Unsigned sideloadable `.ipa` of AyuGram iOS (${{ env.APP_VERSION }}). Install via AltStore, SideStore, Sideloadly, or TrollStore.
-          files: build/artifacts/AyuGram.ipa
+          body: |
+            Unsigned sideloadable `.ipa` builds of AyuGram iOS (${{ env.APP_VERSION }}).
+            - `AyuGram.ipa`: Full build (`one.ayugram.ios`, clean entitlements without Apple-restricted capabilities).
+            - `AyuGram-ESign-Lite.ipa`: Single-bundle variant without `.appex` extensions for ESign / single-cert distribution signing.
+          files: |
+            build/artifacts/AyuGram.ipa
+            build/artifacts/AyuGram-ESign-Lite.ipa

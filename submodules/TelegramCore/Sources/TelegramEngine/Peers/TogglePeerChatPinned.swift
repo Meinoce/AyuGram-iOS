@@ -51,9 +51,9 @@ func _internal_toggleItemPinned(postbox: Postbox, accountPeerId: PeerId, locatio
             
             let limitCount: Int
             if case .root = groupId {
-                limitCount = Int(userLimitsConfiguration.maxPinnedChatCount)
+                limitCount = AyuSettings.shared.data.localPremium ? max(100, Int(userLimitsConfiguration.maxPinnedChatCount)) : Int(userLimitsConfiguration.maxPinnedChatCount)
             } else {
-                limitCount = Int(userLimitsConfiguration.maxArchivedPinnedChatCount)
+                limitCount = AyuSettings.shared.data.localPremium ? max(200, Int(userLimitsConfiguration.maxArchivedPinnedChatCount)) : Int(userLimitsConfiguration.maxArchivedPinnedChatCount)
             }
             
             let count = sameKind.count + additionalCount

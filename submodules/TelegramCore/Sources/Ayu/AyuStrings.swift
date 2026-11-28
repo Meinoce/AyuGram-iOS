@@ -172,7 +172,14 @@ public struct AyuStrings {
         "IDCopied": "ID copied to clipboard.",
         "ResetSettings": "Reset AyuGram Settings",
         "ResetSettingsConfirm": "Reset all AyuGram settings to defaults?",
-        "AccountCreationDate": "Approx. Creation Date"
+        "AccountCreationDate": "Approx. Creation Date",
+        "CheckSpamblock": "Check / Appeal Spamblock (@SpamBot)",
+        "OpenSpamBot": "Open @SpamBot",
+        "SpamblockNotice": "Telegram enforces spam blocks (PEER_FLOOD) server-side; tap below to check status or submit an appeal in @SpamBot.",
+        "GhostStoryAlertTitle": "Ghost Mode Disabled",
+        "GhostStoryAlertText": "Your story view will be visible unless Ghost Mode is enabled.",
+        "OpenAnyway": "Open Anyway",
+        "EnableGhostAndOpen": "Enable Ghost & Open"
     ]
 
     private static let ruTable: [String: String] = [
@@ -333,6 +340,13 @@ public struct AyuStrings {
         "IDCopied": "ID скопирован в буфер обмена.",
         "ResetSettings": "Сбросить настройки AyuGram",
         "ResetSettingsConfirm": "Сбросить все настройки AyuGram по умолчанию?",
-        "AccountCreationDate": "Примерная дата создания"
+        "AccountCreationDate": "Примерная дата создания",
+        "CheckSpamblock": "Проверить / оспорить спамблок (@SpamBot)",
+        "OpenSpamBot": "Открыть @SpamBot",
+        "SpamblockNotice": "Открывает официального бота @SpamBot для проверки и снятия ограничений. Серверный спамблок (PEER_FLOOD) нельзя принудительно обойти на стороне клиента.",
+        "GhostStoryAlertTitle": "Включить режим призрака?",
+        "GhostStoryAlertText": "Режим призрака (отправка/чтение статусов) сейчас выключен. Включить его перед просмотром этой истории?",
+        "OpenAnyway": "Открыть всё равно",
+        "EnableGhostAndOpen": "Включить и открыть"
     ]
 }

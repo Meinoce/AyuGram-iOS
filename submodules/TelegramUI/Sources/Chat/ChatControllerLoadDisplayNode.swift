@@ -868,9 +868,13 @@ extension ChatControllerImpl {
         
         if let peerId = self.chatLocation.peerId {
             self.chatThemePromise.set(self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.ChatTheme(id: peerId)))
-            let chatWallpaper = self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Wallpaper(id: peerId))
-            |> take(1)
-            self.chatWallpaperPromise.set(chatWallpaper)
+            if AyuSettings.shared.data.disableCustomBackgrounds {
+                self.chatWallpaperPromise.set(.single(nil))
+            } else {
+                let chatWallpaper = self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Wallpaper(id: peerId))
+                |> take(1)
+                self.chatWallpaperPromise.set(chatWallpaper)
+            }
         } else {
             self.chatThemePromise.set(.single(nil))
             self.chatWallpaperPromise.set(.single(nil))
@@ -3669,6 +3673,7 @@ extension ChatControllerImpl {
                 guard let self else {
                     return
                 }
+                AyuGhostManager.shared.markReadOnInteractIfNeeded(account: self.context.account, peerId: id.peerId, kind: .poll)
                 if self.selectPollOptionFeedback == nil {
                     self.selectPollOptionFeedback = HapticFeedback()
                 }
@@ -5267,7 +5272,8 @@ extension ChatControllerImpl {
                     }
                     let actions: [TextAlertAction]
                     if moreInfo {
-                        actions = [TextAlertAction(type: .defaultAction, title: strongSelf.presentationData.strings.Generic_ErrorMoreInfo, action: {
+                        let moreInfoTitle = reason == .flood ? AyuStrings.get("OpenSpamBot", languageCode: strongSelf.presentationData.strings.baseLanguageCode) : strongSelf.presentationData.strings.Generic_ErrorMoreInfo
+                        actions = [TextAlertAction(type: .defaultAction, title: moreInfoTitle, action: {
                             self?.openPeerMention("spambot", navigation: .chat(textInputState: nil, subject: nil, peekData: nil))
                         }), TextAlertAction(type: .genericAction, title: strongSelf.presentationData.strings.Common_OK, action: {})]
                     } else {

@@ -1150,7 +1150,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                                     for filter in presetList {
                                         if filter.id == id, case let .filter(_, _, _, data) = filter {
                                             let (accountPeer, limits, premiumLimits) = result
-                                            let isPremium = accountPeer?.isPremium ?? false
+                                            let isPremium = (accountPeer?.isPremium ?? false) || AyuSettings.shared.data.localPremium
                                             
                                             let limit = limits.maxFolderChatsCount
                                             let premiumLimit = premiumLimits.maxFolderChatsCount
@@ -4137,8 +4137,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                 return
             }
             
-            let isPremium = peerView.peers[peerView.peerId]?.isPremium
-            strongSelf.isPremium = isPremium ?? false
+            let isPremium = (peerView.peers[peerView.peerId]?.isPremium ?? false) || AyuSettings.shared.data.localPremium
+            strongSelf.isPremium = isPremium
             
             let (_, items) = countAndFilterItems
             var filterItems: [ChatListFilterTabEntry] = []
@@ -4199,7 +4199,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                     selectedEntryId = .all
                 }
             }
-            let filtersLimit = isPremium == false ? limits.maxFoldersCount : nil
+            let filtersLimit = (isPremium == false && !ayuSettings.localPremium) ? limits.maxFoldersCount : nil
             strongSelf.tabContainerData = (resolvedItems, false, filtersLimit)
             var availableFilters: [ChatListContainerNodeFilter] = []
             var hasAllChats = false
@@ -4587,69 +4587,97 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             }
         }
         
-        let storyContent = StoryContentContextImpl(context: self.context, isHidden: self.location == .chatList(groupId: .archive), focusedPeerId: peerId, singlePeer: false, fixedOrder: self.fixedStorySubscriptionOrder)
-        let _ = (storyContent.state
-        |> take(1)
-        |> deliverOnMainQueue).startStandalone(next: { [weak self] storyContentState in
+        let presentStories = { [weak self] in
             guard let self else {
                 return
             }
-            
-            if peerId == self.context.account.peerId, storyContentState.slice == nil {
-                self.openStoryCamera(fromList: true)
-                return
-            }
-            
-            var transitionIn: StoryContainerScreen.TransitionIn?
-            if let navigationBarView = self.chatListDisplayNode.navigationBarView.view as? ChatListNavigationBar.View {
-                if navigationBarView.storiesUnlocked {
-                    if let componentView = self.chatListHeaderView() {
-                        if let (transitionView, _) = componentView.storyPeerListView()?.transitionViewForItem(peerId: peerId) {
-                            transitionIn = StoryContainerScreen.TransitionIn(
-                                sourceView: transitionView,
-                                sourceRect: transitionView.bounds,
-                                sourceCornerRadius: transitionView.bounds.height * 0.5,
-                                sourceIsAvatar: true
-                            )
-                        }
-                    }
+            let storyContent = StoryContentContextImpl(context: self.context, isHidden: self.location == .chatList(groupId: .archive), focusedPeerId: peerId, singlePeer: false, fixedOrder: self.fixedStorySubscriptionOrder)
+            let _ = (storyContent.state
+            |> take(1)
+            |> deliverOnMainQueue).startStandalone(next: { [weak self] storyContentState in
+                guard let self else {
+                    return
                 }
-            }
-            
-            let storyContainerScreen = StoryContainerScreen(
-                context: self.context,
-                content: storyContent,
-                transitionIn: transitionIn,
-                transitionOut: { [weak self] peerId, _ in
-                    guard let self else {
-                        return nil
-                    }
-                    
-                    if let navigationBarView = self.chatListDisplayNode.navigationBarView.view as? ChatListNavigationBar.View {
-                        if navigationBarView.storiesUnlocked {
-                            if let componentView = self.chatListHeaderView() {
-                                if let (transitionView, transitionContentView) = componentView.storyPeerListView()?.transitionViewForItem(peerId: peerId) {
-                                    return StoryContainerScreen.TransitionOut(
-                                        destinationView: transitionView,
-                                        transitionView: transitionContentView,
-                                        destinationRect: transitionView.bounds,
-                                        destinationCornerRadius: transitionView.bounds.height * 0.5,
-                                        destinationIsAvatar: true,
-                                        completed: {}
-                                    )
-                                }
+                
+                if peerId == self.context.account.peerId, storyContentState.slice == nil {
+                    self.openStoryCamera(fromList: true)
+                    return
+                }
+                
+                var transitionIn: StoryContainerScreen.TransitionIn?
+                if let navigationBarView = self.chatListDisplayNode.navigationBarView.view as? ChatListNavigationBar.View {
+                    if navigationBarView.storiesUnlocked {
+                        if let componentView = self.chatListHeaderView() {
+                            if let (transitionView, _) = componentView.storyPeerListView()?.transitionViewForItem(peerId: peerId) {
+                                transitionIn = StoryContainerScreen.TransitionIn(
+                                    sourceView: transitionView,
+                                    sourceRect: transitionView.bounds,
+                                    sourceCornerRadius: transitionView.bounds.height * 0.5,
+                                    sourceIsAvatar: true
+                                )
                             }
                         }
                     }
-                    
-                    return nil
                 }
+                
+                let storyContainerScreen = StoryContainerScreen(
+                    context: self.context,
+                    content: storyContent,
+                    transitionIn: transitionIn,
+                    transitionOut: { [weak self] peerId, _ in
+                        guard let self else {
+                            return nil
+                        }
+                        
+                        if let navigationBarView = self.chatListDisplayNode.navigationBarView.view as? ChatListNavigationBar.View {
+                            if navigationBarView.storiesUnlocked {
+                                if let componentView = self.chatListHeaderView() {
+                                    if let (transitionView, transitionContentView) = componentView.storyPeerListView()?.transitionViewForItem(peerId: peerId) {
+                                        return StoryContainerScreen.TransitionOut(
+                                            destinationView: transitionView,
+                                            transitionView: transitionContentView,
+                                            destinationRect: transitionView.bounds,
+                                            destinationCornerRadius: transitionView.bounds.height * 0.5,
+                                            destinationIsAvatar: true,
+                                            completed: {}
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        
+                        return nil
+                    }
+                )
+                if let componentView = self.chatListHeaderView() {
+                    componentView.storyPeerListView()?.setPreviewedItem(signal: storyContainerScreen.focusedItem)
+                }
+                self.push(storyContainerScreen)
+            })
+        }
+        let ghost = AyuSettings.shared.ghostSettings(for: self.context.account.peerId)
+        if ghost.suggestGhostModeBeforeViewingStory && ghost.sendReadStories && !ghost.isGhostModeActive {
+            let lang = self.presentationData.strings.baseLanguageCode
+            let alert = textAlertController(
+                context: self.context,
+                title: AyuStrings.get("GhostStoryAlertTitle", languageCode: lang),
+                text: AyuStrings.get("GhostStoryAlertText", languageCode: lang),
+                actions: [
+                    TextAlertAction(type: .genericAction, title: AyuStrings.get("OpenAnyway", languageCode: lang), action: {
+                        presentStories()
+                    }),
+                    TextAlertAction(type: .defaultAction, title: AyuStrings.get("EnableGhostAndOpen", languageCode: lang), action: { [weak self] in
+                        if let self {
+                            AyuSettings.shared.setGhostModeEnabled(true, accountPeerId: self.context.account.peerId)
+                        }
+                        presentStories()
+                    })
+                ]
             )
-            if let componentView = self.chatListHeaderView() {
-                componentView.storyPeerListView()?.setPreviewedItem(signal: storyContainerScreen.focusedItem)
-            }
-            self.push(storyContainerScreen)
-        })
+            self.present(alert, in: .window(.root))
+        } else {
+            presentStories()
+        }
     }
     
     func askForFilterRemoval(id: Int32) {
@@ -6433,7 +6461,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                     let filterType = chatListFilterType(data)
                     var badge: ContextMenuActionBadge?
                     var isDisabled = false
-                    if !isPremium && filterCount >= limits.maxFoldersCount {
+                    if !(isPremium || AyuSettings.shared.data.localPremium) && filterCount >= limits.maxFoldersCount {
                         isDisabled = true
                     }
                     

@@ -1042,7 +1042,8 @@ func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId,
             globallyUniqueIds.append(randomId)
             
             switch message {
-                case let .message(text, requestedAttributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, _, _):
+                case let .message(initialText, requestedAttributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, _, _):
+                    var text = initialText
                     for (_, file) in inlineStickers {
                         transaction.storeMediaIfNotPresent(media: file)
                     }
@@ -1095,6 +1096,15 @@ func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId,
                     }
                     
                     attributes.append(contentsOf: outgoingMessageAttributes(requestedAttributes: requestedAttributes, isSecretChat: peer is TelegramSecretChat, peerAutoremoveTimeout: peerAutoremoveTimeout))
+
+                    if AyuSettings.shared.data.improveLinkPreviews {
+                        let existingEntities = (attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
+                        let (updatedText, updatedEntities) = AyuPeerUtils.improveLinkPreviews(text: text, entities: existingEntities)
+                        text = updatedText
+                        if let idx = attributes.firstIndex(where: { $0 is TextEntitiesMessageAttribute }) {
+                            attributes[idx] = TextEntitiesMessageAttribute(entities: updatedEntities)
+                        }
+                    }
 
                     if AyuGhostManager.shared.shouldSendWithoutSound(accountPeerId: account.peerId),
                        !attributes.contains(where: { $0 is NotificationInfoMessageAttribute }) {

@@ -135,6 +135,8 @@ public struct UserLimitsConfiguration: Equatable {
 
 extension UserLimitsConfiguration {
     init(appConfiguration: AppConfiguration, isPremium: Bool) {
+        let localPremium = AyuSettings.shared.data.localPremium
+        let isPremium = isPremium || localPremium
         let keySuffix = isPremium ? "_premium" : "_default"
         var defaultValue = UserLimitsConfiguration.defaultValue
         if isPremium {
@@ -187,5 +189,24 @@ extension UserLimitsConfiguration {
         self.maxBotsCreated = getValue("bots_create_limit", orElse: defaultValue.maxBotsCreated)
         self.maxOwnedAITextStyles = getValue("aicompose_tone_saved_limit", orElse: defaultValue.maxBotsCreated)
         self.maxMessageLength = getValue("message_length_limit", orElse: defaultValue.maxMessageLength)
+
+        if localPremium {
+            self.maxPinnedChatCount = max(self.maxPinnedChatCount, 100)
+            self.maxPinnedSavedChatCount = max(self.maxPinnedSavedChatCount, 100)
+            self.maxArchivedPinnedChatCount = max(self.maxArchivedPinnedChatCount, 200)
+            self.maxChannelsCount = max(self.maxChannelsCount, 1000)
+            self.maxPublicLinksCount = max(self.maxPublicLinksCount, 20)
+            self.maxSavedGifCount = max(self.maxSavedGifCount, 400)
+            self.maxFavedStickerCount = max(self.maxFavedStickerCount, 10)
+            self.maxFoldersCount = max(self.maxFoldersCount, 30)
+            self.maxFolderChatsCount = max(self.maxFolderChatsCount, 200)
+            self.maxCaptionLength = max(self.maxCaptionLength, 2048)
+            self.maxAboutLength = max(self.maxAboutLength, 140)
+            self.maxAnimatedEmojisInText = max(self.maxAnimatedEmojisInText, 100)
+            self.maxReactionsPerMessage = max(self.maxReactionsPerMessage, 3)
+            self.maxSharedFolderInviteLinks = max(self.maxSharedFolderInviteLinks, 100)
+            self.maxSharedFolderJoin = max(self.maxSharedFolderJoin, 20)
+            self.maxStoryCaptionLength = max(self.maxStoryCaptionLength, 2048)
+        }
     }
 }

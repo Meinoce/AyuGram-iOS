@@ -370,12 +370,16 @@ public final class EmojiStatusComponent: Component {
                 case .none:
                     iconImage = nil
                 case let .premium(color):
-                    iconTintColor = color
-                    
-                    if case .premium = self.component?.content, let image = self.iconLayerImage {
-                        iconImage = image
+                    if AyuSettings.shared.data.hidePremiumStatuses {
+                        iconImage = nil
                     } else {
-                        iconImage = emojiStatusPremiumBadge
+                        iconTintColor = color
+                        
+                        if case .premium = self.component?.content, let image = self.iconLayerImage {
+                            iconImage = image
+                        } else {
+                            iconImage = emojiStatusPremiumBadge
+                        }
                     }
                 case let .topic(title, color, realSize):
                     let colors = topicIconColors(for: color)

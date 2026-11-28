@@ -809,6 +809,13 @@ public func ayuGeneralPreferencesController(context: AccountContext) -> ViewCont
         list.append(.toggle(34, 2, theme, AyuStrings.get("RoundConfirmation", languageCode: lang), settings.roundConfirmation, false) { v in
             AyuSettings.shared.update { $0.roundConfirmation = v }
         })
+
+        // Spamblock Helper
+        list.append(.action(40, 3, theme, AyuStrings.get("CheckSpamblock", languageCode: lang), .generic, {
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: "https://t.me/SpamBot", forceExternal: false, presentationData: presentationData, navigationController: nil, dismissInput: {})
+        }))
+        list.append(.textFooter(41, 3, theme, AyuStrings.get("SpamblockNotice", languageCode: lang)))
         return list
     }
 }

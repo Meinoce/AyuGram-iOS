@@ -181,13 +181,14 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
         let animationCache = context.animationCache
         let animationRenderer = context.animationRenderer
 
+        let ayuOnlyAdded = AyuSettings.shared.data.showOnlyAddedEmojisAndStickers
         let emojiItems = EmojiPagerContentComponent.emojiInputData(
             context: context,
             animationCache: animationCache,
             animationRenderer: animationRenderer,
             isStandalone: false,
             subject: .emoji,
-            hasTrending: hasTrending,
+            hasTrending: hasTrending && !ayuOnlyAdded,
             topReactionItems: [],
             areUnicodeEmojiEnabled: true,
             areCustomEmojiEnabled: areCustomEmojiEnabled,
@@ -199,7 +200,7 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
         )
 
         let stickerNamespaces: [ItemCollectionId.Namespace] = [Namespaces.ItemCollection.CloudStickerPacks]
-        let stickerOrderedItemListCollectionIds: [Int32] = [Namespaces.OrderedItemList.CloudSavedStickers, Namespaces.OrderedItemList.CloudRecentStickers, Namespaces.OrderedItemList.CloudAllPremiumStickers]
+        let stickerOrderedItemListCollectionIds: [Int32] = ayuOnlyAdded ? [Namespaces.OrderedItemList.CloudSavedStickers, Namespaces.OrderedItemList.CloudRecentStickers] : [Namespaces.OrderedItemList.CloudSavedStickers, Namespaces.OrderedItemList.CloudRecentStickers, Namespaces.OrderedItemList.CloudAllPremiumStickers]
 
         let strings = context.sharedContext.currentPresentationData.with({ $0 }).strings
 
@@ -213,7 +214,7 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
                 stickerOrderedItemListCollectionIds: stickerOrderedItemListCollectionIds,
                 chatPeerId: chatPeerId,
                 hasSearch: hasSearch,
-                hasTrending: hasTrending,
+                hasTrending: hasTrending && !ayuOnlyAdded,
                 forceHasPremium: false,
                 hasEdit: hasEdit,
                 hasAdd: hasEdit,

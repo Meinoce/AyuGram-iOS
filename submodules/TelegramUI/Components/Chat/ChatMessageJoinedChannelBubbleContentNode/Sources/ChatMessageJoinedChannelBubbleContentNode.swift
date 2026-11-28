@@ -199,7 +199,7 @@ public class ChatMessageJoinedChannelBubbleContentNode: ChatMessageBubbleContent
                 }
                 
                 let isExpanded: Bool
-                if let recommendedChannels = item.associatedData.recommendedChannels, !recommendedChannels.channels.isEmpty && !recommendedChannels.isHidden {
+                if let recommendedChannels = item.associatedData.recommendedChannels, !recommendedChannels.channels.isEmpty && !recommendedChannels.isHidden && !AyuSettings.shared.data.collapseSimilarChannels {
                     isExpanded = true
                 } else {
                     isExpanded = false

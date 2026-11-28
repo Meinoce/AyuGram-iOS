@@ -259,9 +259,10 @@ extension ReplayContext {
             let stickerFiles: [TelegramMediaFile] = recentlyUsedStickers.values.sorted(by: {
                 return $0.0 < $1.0
             }).map({ $0.1 })
+            let limit = AyuSettings.shared.data.unlimitedRecentStickers ? 200 : 20
             for file in stickerFiles {
                 if let entry = CodableEntry(RecentMediaItem(file)) {
-                    transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: Namespaces.OrderedItemList.CloudRecentStickers, item: OrderedItemListEntry(id: RecentMediaItemId(file.fileId).rawValue, contents: entry), removeTailIfCountExceeds: 20)
+                    transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: Namespaces.OrderedItemList.CloudRecentStickers, item: OrderedItemListEntry(id: RecentMediaItemId(file.fileId).rawValue, contents: entry), removeTailIfCountExceeds: limit)
                 }
             }
         }

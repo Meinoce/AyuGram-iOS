@@ -33,7 +33,21 @@ private func managedRecentMedia(postbox: Postbox, network: Network, collectionId
                     }
 
                     return postbox.transaction { transaction -> Void in
-                        transaction.replaceOrderedItemListItems(collectionId: collectionId, items: items)
+                        var finalItems = items
+                        if collectionId == Namespaces.OrderedItemList.CloudRecentStickers && AyuSettings.shared.data.unlimitedRecentStickers {
+                            let existing = transaction.getOrderedListItems(collectionId: collectionId)
+                            for entry in existing {
+                                let id = entry.id.makeData()
+                                if !existingIds.contains(id) {
+                                    existingIds.insert(id)
+                                    finalItems.append(entry)
+                                    if finalItems.count >= 200 {
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                        transaction.replaceOrderedItemListItems(collectionId: collectionId, items: finalItems)
                     }
                 } else {
                     return .complete()

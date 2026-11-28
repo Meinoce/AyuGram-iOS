@@ -163,6 +163,9 @@ private func actionForPeer(context: AccountContext, peer: EnginePeer, interfaceS
                         return .join
                     }
                 case .member:
+                    if AyuSettings.shared.data.channelBottomButton == .hidden {
+                        return nil
+                    }
                     if isMuted {
                         return .unmuteNotifications
                     } else {

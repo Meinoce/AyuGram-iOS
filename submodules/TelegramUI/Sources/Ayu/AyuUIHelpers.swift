@@ -137,6 +137,37 @@ public func ayuInitialTriggerSignal(_ signal: Signal<Void, NoError>) -> Signal<V
     return Signal<Void?, NoError>.single(nil) |> then(signal |> map { Optional<Void>.some(()) })
 }
 
+public func ayuConfirmStoryOpenIfNeeded(
+    context: AccountContext,
+    present: (ViewController) -> Void,
+    proceed: @escaping () -> Void
+) {
+    let ghost = AyuSettings.shared.ghostSettings(for: context.account.peerId)
+    guard ghost.suggestGhostModeBeforeViewingStory,
+          ghost.sendReadStories,
+          !ghost.isGhostModeActive else {
+        proceed()
+        return
+    }
+    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+    let lang = presentationData.strings.baseLanguageCode
+    let alert = textAlertController(
+        context: context,
+        title: AyuStrings.get("GhostStoryAlertTitle", languageCode: lang),
+        text: AyuStrings.get("GhostStoryAlertText", languageCode: lang),
+        actions: [
+            TextAlertAction(type: .genericAction, title: AyuStrings.get("OpenAnyway", languageCode: lang), action: {
+                proceed()
+            }),
+            TextAlertAction(type: .defaultAction, title: AyuStrings.get("EnableGhostAndOpen", languageCode: lang), action: {
+                AyuSettings.shared.setGhostModeEnabled(true, accountPeerId: context.account.peerId)
+                proceed()
+            })
+        ]
+    )
+    present(alert)
+}
+
 public func ayuPresentToast(on controller: ViewController?, text: String, context: AccountContext) {
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let undo = UndoOverlayController(

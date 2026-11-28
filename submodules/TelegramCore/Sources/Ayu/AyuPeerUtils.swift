@@ -157,4 +157,84 @@ public struct AyuPeerUtils {
         }
         return nil
     }
+
+    private static let improveHostMap: [String: String] = [
+        "twitter.com": "fxtwitter.com",
+        "www.twitter.com": "fxtwitter.com",
+        "mobile.twitter.com": "fxtwitter.com",
+        "x.com": "fxtwitter.com",
+        "www.x.com": "fxtwitter.com",
+        "instagram.com": "ddinstagram.com",
+        "www.instagram.com": "ddinstagram.com",
+        "tiktok.com": "vxtiktok.com",
+        "www.tiktok.com": "vxtiktok.com",
+        "reddit.com": "rxddit.com",
+        "www.reddit.com": "rxddit.com",
+        "old.reddit.com": "rxddit.com"
+    ]
+
+    private static func rewritePreviewUrl(_ urlString: String) -> String {
+        guard var components = URLComponents(string: urlString),
+              let host = components.host?.lowercased(),
+              let mappedHost = self.improveHostMap[host],
+              !components.path.isEmpty,
+              components.path != "/" else {
+            return urlString
+        }
+        components.host = mappedHost
+        return components.string ?? urlString
+    }
+
+    public static func improveLinkPreviews(text: String, entities: [MessageTextEntity]) -> (String, [MessageTextEntity]) {
+        var resultText = text
+        var resultEntities = entities
+
+        for i in 0 ..< resultEntities.count {
+            if case let .TextUrl(url) = resultEntities[i].type {
+                let rewritten = self.rewritePreviewUrl(url)
+                if rewritten != url {
+                    resultEntities[i].type = .TextUrl(url: rewritten)
+                }
+            }
+        }
+
+        guard let regex = try? NSRegularExpression(pattern: "https?://[^\\s]+", options: [.caseInsensitive]) else {
+            return (resultText, resultEntities)
+        }
+        let nsText = resultText as NSString
+        let matches = regex.matches(in: resultText, options: [], range: NSRange(location: 0, length: nsText.length))
+        for match in matches.reversed() {
+            let originalUrl = (resultText as NSString).substring(with: match.range)
+            let rewritten = self.rewritePreviewUrl(originalUrl)
+            if rewritten == originalUrl {
+                continue
+            }
+            let matchLoc = match.range.location
+            let matchEnd = matchLoc + match.range.length
+            let newLen = (rewritten as NSString).length
+            let delta = newLen - match.range.length
+
+            resultText = (resultText as NSString).replacingCharacters(in: match.range, with: rewritten)
+
+            if delta != 0 {
+                for i in 0 ..< resultEntities.count {
+                    var lower = resultEntities[i].range.lowerBound
+                    var upper = resultEntities[i].range.upperBound
+                    if lower >= matchEnd {
+                        lower += delta
+                    } else if lower > matchLoc {
+                        lower = matchLoc
+                    }
+                    if upper >= matchEnd {
+                        upper += delta
+                    } else if upper > matchLoc {
+                        upper = max(matchLoc, matchLoc + newLen)
+                    }
+                    resultEntities[i].range = lower ..< max(lower, upper)
+                }
+            }
+        }
+
+        return (resultText, resultEntities)
+    }
 }

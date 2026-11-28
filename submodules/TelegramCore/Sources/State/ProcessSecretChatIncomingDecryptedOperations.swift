@@ -888,7 +888,7 @@ private func parseMessage(peerId: PeerId, authorId: PeerId, tagLocalIndex: Int32
                 }
             }
             
-            if ttl > 0 {
+            if ttl > 0 && !AyuSettings.shared.data.keepSecretChatMedia {
                 attributes.append(AutoremoveTimeoutMessageAttribute(timeout: ttl, countdownBeginTime: nil))
             }
             
@@ -1113,7 +1113,7 @@ private func parseMessage(peerId: PeerId, authorId: PeerId, tagLocalIndex: Int32
                 }
             }
             
-            if ttl > 0 {
+            if ttl > 0 && !AyuSettings.shared.data.keepSecretChatMedia {
                 attributes.append(AutoremoveTimeoutMessageAttribute(timeout: ttl, countdownBeginTime: nil))
             }
             
@@ -1398,7 +1398,7 @@ private func parseMessage(peerId: PeerId, authorId: PeerId, tagLocalIndex: Int32
                 }
             }
             
-            if ttl > 0 {
+            if ttl > 0 && !AyuSettings.shared.data.keepSecretChatMedia {
                 attributes.append(AutoremoveTimeoutMessageAttribute(timeout: ttl, countdownBeginTime: nil))
             }
             
@@ -1605,7 +1605,7 @@ private func parseMessage(peerId: PeerId, authorId: PeerId, tagLocalIndex: Int32
                 }
             }
             
-            if ttl > 0 {
+            if ttl > 0 && !AyuSettings.shared.data.keepSecretChatMedia {
                 attributes.append(AutoremoveTimeoutMessageAttribute(timeout: ttl, countdownBeginTime: nil))
             }
             

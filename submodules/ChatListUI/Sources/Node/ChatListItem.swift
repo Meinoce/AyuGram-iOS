@@ -3836,6 +3836,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 currentVerifiedIconContent = nil
                 currentStatusIconContent = nil
             }
+            if AyuSettings.shared.data.hidePremiumStatuses {
+                if case .premium = currentCredibilityIconContent {
+                    currentCredibilityIconContent = nil
+                }
+                currentStatusIconContent = nil
+            }
             if let currentSecretIconImage = currentSecretIconImage {
                 titleIconsWidth += currentSecretIconImage.size.width + 2.0
             }

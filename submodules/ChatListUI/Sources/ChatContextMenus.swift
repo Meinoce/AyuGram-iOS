@@ -311,7 +311,7 @@ func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id, promoI
                                                 return generateTintedImage(image: UIImage(bundleImageName: imageName), color: theme.contextMenu.primaryColor)
                                             }, action: { c, f in
                                                 c?.dismiss(completion: {
-                                                    let isPremium = limitsData.0?.isPremium ?? false
+                                                    let isPremium = (limitsData.0?.isPremium ?? false) || AyuSettings.shared.data.localPremium
                                                     let (_, limits, premiumLimits) = limitsData
                                                     
                                                     let limit = limits.maxFolderChatsCount
@@ -419,7 +419,7 @@ func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id, promoI
                                     case let .limitExceeded(count, _):
                                         f(.default)
                                         
-                                        let isPremium = limitsData.0?.isPremium ?? false
+                                        let isPremium = (limitsData.0?.isPremium ?? false) || AyuSettings.shared.data.localPremium
                                         if isPremium {
                                             if case .filter = location {
                                                 let controller = PremiumLimitScreen(context: context, subject: .chatsPerFolder, count: Int32(count), action: {
