@@ -2506,7 +2506,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Reload"), color: theme.actionSheet.primaryTextColor)
                 }, action: { _, f in
                     f(.default)
-                    var entitiesAttr: [MessageAttribute] = []
+                    var entitiesAttr: [EngineMessage.Attribute] = []
                     if let entities = message.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute {
                         entitiesAttr.append(entities)
                     }
