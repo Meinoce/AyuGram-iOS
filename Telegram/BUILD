@@ -487,16 +487,11 @@ official_apple_pay_merchants = [
     "merchant.org.telegram.ecommpay.test",
 ]
 
-official_bundle_ids = [
-    "ph.telegra.Telegraph",
-    "org.telegram.Telegram-iOS",
-]
+official_bundle_ids = []
 
-store_bundle_ids = [
-    "ph.telegra.Telegraph",
-]
+store_bundle_ids = []
 
-apple_pay_merchants = official_apple_pay_merchants if telegram_bundle_id == "ph.telegra.Telegraph" else []
+apple_pay_merchants = []
 
 apple_pay_merchants_fragment = "" if apple_pay_merchants == [] else """
 <key>com.apple.developer.in-app-payments</key>
@@ -582,7 +577,7 @@ official_notification_filtering_fragment = """
 <key>com.apple.developer.usernotifications.filtering</key>
 <true/>
 """
-notification_filtering_fragment = official_notification_filtering_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else ""
+notification_filtering_fragment = ""
 
 store_signin_fragment = """
 <key>com.apple.developer.applesignin</key>
@@ -596,7 +591,7 @@ official_background_gpu_fragment = """
 <key>com.apple.developer.background-tasks.continued-processing.gpu</key>
 <true/>
 """
-background_gpu_fragment = official_background_gpu_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else ""
+background_gpu_fragment = ""
 
 plist_fragment(
     name = "TelegramEntitlements",

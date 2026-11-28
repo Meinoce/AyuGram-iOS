@@ -61,8 +61,7 @@ jobs:
           api_hash = os.environ.get("INPUT_API_HASH") or os.environ.get("SECRET_API_HASH") or cfg["api_hash"]
           cfg["api_id"] = str(api_id).strip()
           cfg["api_hash"] = str(api_hash).strip()
-          # Use an independent bundle ID and disable Apple-private capabilities so sideloaders (ESign, SideStore, AltStore) succeed
-          cfg["bundle_id"] = "one.ayugram.ios"
+          # Keep cfg["bundle_id"] matching fake-codesigning profiles during Bazel build; repack step sets final bundle_id to one.ayugram.ios
           cfg["enable_icloud"] = False
           cfg["enable_siri"] = False
           cfg["app_specific_url_scheme"] = "ayugram"
@@ -109,19 +108,45 @@ jobs:
             echo "ERROR: Telegram.ipa not produced"
             exit 1
           fi
-          mv "$OUTPUT_PATH/Telegram.ipa" "$OUTPUT_PATH/AyuGram.ipa"
+          mv "$OUTPUT_PATH/Telegram.ipa" "$OUTPUT_PATH/Telegram-raw.ipa"
 
-          # Create a single-bundle Lite IPA (without PlugIns/Watch extensions) for ESign/distribution certs
-          python3 - "$OUTPUT_PATH/AyuGram.ipa" "$OUTPUT_PATH/AyuGram-ESign-Lite.ipa" <<'PY'
-          import sys, zipfile
-          src_ipa, dst_ipa = sys.argv[1], sys.argv[2]
-          with zipfile.ZipFile(src_ipa, "r") as zin, zipfile.ZipFile(dst_ipa, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+          # Rewrite bundle ID to one.ayugram.ios / display name to AyuGram, and create both AyuGram.ipa and AyuGram-ESign-Lite.ipa
+          python3 - "$OUTPUT_PATH/Telegram-raw.ipa" "$OUTPUT_PATH/AyuGram.ipa" "$OUTPUT_PATH/AyuGram-ESign-Lite.ipa" <<'PY'
+          import copy, plistlib, re, sys, zipfile
+          raw_ipa, full_ipa, lite_ipa = sys.argv[1], sys.argv[2], sys.argv[3]
+          target_bundle_id = "one.ayugram.ios"
+
+          def patch_plist_if_needed(norm, data):
+              if not norm.endswith("/Info.plist"):
+                  return data
+              try:
+                  pl = plistlib.loads(data)
+              except Exception:
+                  return data
+              changed = False
+              bid = pl.get("CFBundleIdentifier")
+              if isinstance(bid, str) and bid.startswith("ph.telegra.Telegraph"):
+                  pl["CFBundleIdentifier"] = target_bundle_id + bid[len("ph.telegra.Telegraph"):]
+                  changed = True
+              if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", norm):
+                  pl["CFBundleDisplayName"] = "AyuGram"
+                  pl["CFBundleName"] = "AyuGram"
+                  changed = True
+              return plistlib.dumps(pl, fmt=plistlib.FMT_BINARY) if changed else data
+
+          with zipfile.ZipFile(raw_ipa, "r") as zin, \
+               zipfile.ZipFile(full_ipa, "w", compression=zipfile.ZIP_DEFLATED) as zfull, \
+               zipfile.ZipFile(lite_ipa, "w", compression=zipfile.ZIP_DEFLATED) as zlite:
               for info in zin.infolist():
                   norm = info.filename.replace("\\", "/")
+                  data = zin.read(info.filename)
+                  data = patch_plist_if_needed(norm, data)
+                  zfull.writestr(copy.copy(info), data)
                   if "/PlugIns/" in norm or norm.endswith("/PlugIns") or "/Watch/" in norm or norm.endswith("/Watch"):
                       continue
-                  zout.writestr(info, zin.read(info.filename))
+                  zlite.writestr(copy.copy(info), data)
           PY
+          rm -f "$OUTPUT_PATH/Telegram-raw.ipa"
 
           ls -lh "$OUTPUT_PATH/AyuGram.ipa" "$OUTPUT_PATH/AyuGram-ESign-Lite.ipa"
 
