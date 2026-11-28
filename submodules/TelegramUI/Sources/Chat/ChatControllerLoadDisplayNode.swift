@@ -5272,7 +5272,10 @@ extension ChatControllerImpl {
                     }
                     let actions: [TextAlertAction]
                     if moreInfo {
-                        let moreInfoTitle = reason == .flood ? AyuStrings.get("OpenSpamBot", languageCode: strongSelf.presentationData.strings.baseLanguageCode) : strongSelf.presentationData.strings.Generic_ErrorMoreInfo
+                        var moreInfoTitle = strongSelf.presentationData.strings.Generic_ErrorMoreInfo
+                        if case .flood = reason {
+                            moreInfoTitle = AyuStrings.get("OpenSpamBot", languageCode: strongSelf.presentationData.strings.baseLanguageCode)
+                        }
                         actions = [TextAlertAction(type: .defaultAction, title: moreInfoTitle, action: {
                             self?.openPeerMention("spambot", navigation: .chat(textInputState: nil, subject: nil, peekData: nil))
                         }), TextAlertAction(type: .genericAction, title: strongSelf.presentationData.strings.Common_OK, action: {})]

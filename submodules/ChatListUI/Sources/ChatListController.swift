@@ -4137,12 +4137,12 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                 return
             }
             
-            let isPremium = (peerView.peers[peerView.peerId]?.isPremium ?? false) || AyuSettings.shared.data.localPremium
+            let ayuSettings = AyuSettings.shared.data
+            let isPremium = peerView.peers[peerView.peerId].map { $0.isPremium || ayuSettings.localPremium }
             strongSelf.isPremium = isPremium
             
             let (_, items) = countAndFilterItems
             var filterItems: [ChatListFilterTabEntry] = []
-            let ayuSettings = AyuSettings.shared.data
             let hideAllChatsTab = ayuSettings.hideAllChatsFolder && items.contains(where: { if case .filter = $0.0 { return true } else { return false } })
             
             for (filter, unreadCount, hasUnmutedUnread) in items {
