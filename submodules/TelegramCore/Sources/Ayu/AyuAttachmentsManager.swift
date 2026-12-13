@@ -14,7 +14,7 @@ public final class AyuAttachmentsManager: @unchecked Sendable {
         try? FileManager.default.createDirectory(atPath: Self.attachmentsDirectoryPath, withIntermediateDirectories: true, attributes: nil)
     }
 
-    public func preserveMediaIfCached(mediaBox: MediaBox, message: Message) -> (mediaPath: String, thumbPath: String, mediaType: String, summary: String) {
+    public func preserveMediaIfCached(mediaBox: MediaBox, message: Message, accountPeerId: PeerId) -> (mediaPath: String, thumbPath: String, mediaType: String, summary: String) {
         var mediaType = ""
         var summary = ""
         var mediaPath = ""
@@ -26,11 +26,11 @@ public final class AyuAttachmentsManager: @unchecked Sendable {
                 summary = "Photo"
                 if let largest = largestImageRepresentation(image.representations),
                    let sourcePath = mediaBox.completedResourcePath(largest.resource) {
-                    mediaPath = self.copyAttachment(from: sourcePath, messageId: message.id, ext: "jpg") ?? ""
+                    mediaPath = self.copyAttachment(from: sourcePath, accountPeerId: accountPeerId, messageId: message.id, ext: "jpg") ?? ""
                 }
                 if let smallest = smallestImageRepresentation(image.representations),
                    let sourceThumb = mediaBox.completedResourcePath(smallest.resource) {
-                    thumbPath = self.copyAttachment(from: sourceThumb, messageId: message.id, suffix: "_thumb", ext: "jpg") ?? ""
+                    thumbPath = self.copyAttachment(from: sourceThumb, accountPeerId: accountPeerId, messageId: message.id, suffix: "_thumb", ext: "jpg") ?? ""
                 }
                 break
             } else if let file = media as? TelegramMediaFile {
@@ -57,11 +57,11 @@ public final class AyuAttachmentsManager: @unchecked Sendable {
                 if AyuSettings.shared.data.saveAttachments,
                    let sourcePath = mediaBox.completedResourcePath(file.resource) {
                     let ext = (file.fileName as NSString?)?.pathExtension
-                    mediaPath = self.copyAttachment(from: sourcePath, messageId: message.id, ext: (ext?.isEmpty == false ? ext! : "bin")) ?? ""
+                    mediaPath = self.copyAttachment(from: sourcePath, accountPeerId: accountPeerId, messageId: message.id, ext: (ext?.isEmpty == false ? ext! : "bin")) ?? ""
                 }
                 if let thumbRep = smallestImageRepresentation(file.previewRepresentations),
                    let sourceThumb = mediaBox.completedResourcePath(thumbRep.resource) {
-                    thumbPath = self.copyAttachment(from: sourceThumb, messageId: message.id, suffix: "_thumb", ext: "jpg") ?? ""
+                    thumbPath = self.copyAttachment(from: sourceThumb, accountPeerId: accountPeerId, messageId: message.id, suffix: "_thumb", ext: "jpg") ?? ""
                 }
                 break
             } else if let geo = media as? TelegramMediaMap {
@@ -88,10 +88,10 @@ public final class AyuAttachmentsManager: @unchecked Sendable {
         return (mediaPath, thumbPath, mediaType, summary)
     }
 
-    private func copyAttachment(from sourcePath: String, messageId: MessageId, suffix: String = "", ext: String) -> String? {
-        guard FileManager.default.fileExists(atPath: sourcePath) else { return nil }
+    private func copyAttachment(from sourcePath: String, accountPeerId: PeerId, messageId: MessageId, suffix: String = "", ext: String) -> String? {
+        guard AyuSettings.shared.data.saveAttachments, FileManager.default.fileExists(atPath: sourcePath) else { return nil }
         try? FileManager.default.createDirectory(atPath: Self.attachmentsDirectoryPath, withIntermediateDirectories: true, attributes: nil)
-        let filename = "\(messageId.peerId.toInt64())_\(messageId.id)\(suffix).\(ext)"
+        let filename = "\(accountPeerId.toInt64())_\(messageId.peerId.toInt64())_\(messageId.id)\(suffix).\(ext)"
         let destPath = (Self.attachmentsDirectoryPath as NSString).appendingPathComponent(filename)
         if FileManager.default.fileExists(atPath: destPath) {
             return destPath

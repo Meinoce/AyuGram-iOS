@@ -3,6 +3,9 @@ import Postbox
 
 public struct Namespaces {
     public struct Message {
+        // Render-only snapshots. Never write these IDs to Postbox or send them to Telegram.
+        public static let ayuDeleted: Int32 = -101
+        public static let ayuRevision: Int32 = -102
         public static let Cloud: Int32 = 0
         public static let Local: Int32 = 1
         public static let SecretIncoming: Int32 = 2

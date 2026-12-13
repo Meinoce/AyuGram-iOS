@@ -66,7 +66,7 @@ public enum AyuMessagesInterceptor {
                 continue
             }
 
-            let mediaInfo = AyuAttachmentsManager.shared.preserveMediaIfCached(mediaBox: mediaBox, message: message)
+            let mediaInfo = AyuAttachmentsManager.shared.preserveMediaIfCached(mediaBox: mediaBox, message: message, accountPeerId: accountPeerId)
             if message.text.isEmpty && mediaInfo.mediaType.isEmpty {
                 continue
             }

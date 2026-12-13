@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import UIKit
 import Postbox
 import TelegramCore
@@ -13,7 +14,20 @@ import Markdown
 import Display
 import TelegramStringFormatting
 
+private struct AyuHistoryWindow: Equatable {
+    let account: PeerId
+    let peer: PeerId
+    let lower: Int32
+    let upper: Int32
+    let deleted: Bool
+    let edited: Bool
+    let version: UInt64
+}
+
 struct ChatHistoryEntriesForViewState {
+    fileprivate var archiveWindow: AyuHistoryWindow?
+    fileprivate var archiveRows: ([AyuDeletedMessageRecord], [AyuEditedMessageRecord]) = ([], [])
+
     private var messageStableIdToLocalId: [UInt32: Int64] = [:]
     
     init() {
@@ -59,6 +73,120 @@ func isUndisplayedForumTopicRoot(_ message: Message, location: ChatLocation, add
         }
     }
     return false
+}
+
+private func ayuArchivedPhoto(_ record: AyuDeletedMessageRecord) -> TelegramMediaImage? {
+    guard record.mediaType == "photo", record.fakeId > 0 else { return nil }
+    let folder = URL(fileURLWithPath: AyuAttachmentsManager.attachmentsDirectoryPath, isDirectory: true)
+    let base = String(record.userId) + "_" + String(record.dialogId) + "_" + String(record.messageId)
+    for path in [record.localMediaPath, record.localThumbPath] where !path.isEmpty {
+        let name = (path as NSString).lastPathComponent
+        guard name == base + ".jpg" || name == base + "_thumb.jpg" else { continue }
+        let url = folder.appendingPathComponent(name)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int, let height = info[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0 else { continue }
+        let resource = LocalFileReferenceMediaResource(localFilePath: url.path, randomId: -record.fakeId)
+        let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(CGSize(width: width, height: height)), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+        return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: -record.fakeId), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    }
+    return nil
+}
+
+// Archived copies are display-only. Their original cloud index controls ordering,
+// while the distinct IDs prevent collisions with the live message and read receipts.
+private func appendAyuHistory(
+    state: inout ChatHistoryEntriesForViewState, entries: inout [ChatHistoryEntry], view: MessageHistoryView, location: ChatLocation,
+    subject: ChatControllerSubject?, accountId: PeerId, chatPeer: Peer?,
+    presentation: ChatPresentationData, blocked: Set<PeerId>, settings: AyuSettingsData
+) {
+    guard !view.isLoading, view.tag == nil, let peerId = location.peerId,
+          peerId.namespace != Namespaces.Peer.SecretChat,
+          settings.saveDeletedMessages || settings.saveMessagesHistory else { return }
+    if let subject {
+        guard case .message = subject else { return }
+    }
+    switch location {
+    case .peer, .replyThread: break
+    default: return
+    }
+    let ids = view.entries.compactMap { entry -> Int32? in
+        let id = entry.message.id
+        return id.peerId == peerId && id.namespace == Namespaces.Message.Cloud ? id.id : nil
+    }
+    let lower = view.earlierId == nil && !view.holeEarlier ? 1 : (ids.min() ?? Int32.max)
+    let upper = view.laterId == nil && !view.holeLater ? Int32.max : (ids.max() ?? 0)
+    guard lower <= upper else { return }
+    let database = AyuDatabase.shared
+    let window = AyuHistoryWindow(account: accountId, peer: peerId, lower: lower, upper: upper, deleted: settings.saveDeletedMessages, edited: settings.saveMessagesHistory, version: database.historyVersion)
+    if state.archiveWindow != window {
+        state.archiveWindow = window
+        state.archiveRows = database.historySnapshots(
+            userId: accountId.toInt64(), dialogId: peerId.toInt64(), lower: lower, upper: upper,
+            deletions: settings.saveDeletedMessages, revisions: settings.saveMessagesHistory
+        )
+    }
+    let (deleted, revisions) = state.archiveRows
+    guard !deleted.isEmpty || !revisions.isEmpty else { return }
+    var originals: [Int32: Message] = [:]
+    var peers = SimpleDictionary<PeerId, Peer>()
+    if let chatPeer { peers[chatPeer.id] = chatPeer }
+    for entry in entries {
+        switch entry {
+        case let .MessageEntry(message, _, _, _, _, _):
+            if message.id.peerId == peerId && message.id.namespace == Namespaces.Message.Cloud {
+                originals[message.id.id] = message
+                if let author = message.author { peers[author.id] = author }
+            }
+        case let .MessageGroupEntry(_, messages, _):
+            for (message, _, _, _, _) in messages where message.id.peerId == peerId && message.id.namespace == Namespaces.Message.Cloud {
+                originals[message.id.id] = message
+            }
+        default: break
+        }
+    }
+    let russian = AyuStrings.isRussian(presentation.strings.baseLanguageCode)
+    let existing = Set(ids)
+    var snapshots: [ChatHistoryEntry] = []
+    func append(originalId: Int32, rowId: Int64, date: Int32, sender: Int64, name: String, incoming: Bool, text: String, media: String, revision: Bool, photo: TelegramMediaImage? = nil) {
+        guard let row = Int32(exactly: rowId), row > 0, row < 0x40000000 else { return }
+        let source = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: originalId)
+        let author = originals[originalId]?.author ?? peers[PeerId(sender)]
+        let label = revision ? (russian ? "Изменено" : "Edited") : (russian ? "Удалено" : "Deleted")
+        let marker = revision ? "" : settings.deletedMark + " "
+        let prefix = author == nil && !name.isEmpty ? name + "\n" : ""
+        let body = text.isEmpty && photo == nil ? media : text
+        let id = MessageId(peerId: peerId, namespace: revision ? Namespaces.Message.ayuRevision : Namespaces.Message.ayuDeleted, id: row)
+        let message = Message(
+            stableId: UInt32(row) | (revision ? 0x80000000 : 0xc0000000),
+            stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil,
+            threadId: location.threadId, timestamp: date, flags: incoming ? [.Incoming] : [],
+            tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author,
+            text: prefix + (body.isEmpty ? "" : body + "\n") + marker + label, attributes: [], media: photo.map { [$0] } ?? [],
+            peers: originals[originalId]?.peers ?? peers, associatedMessages: SimpleDictionary<MessageId, Message>(),
+            associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]
+        )
+        if !AyuGhostManager.shared.isShowingFilteredMessages(for: peerId) {
+            if settings.filtersEnabled && (settings.shadowBanIds.contains(sender) || (settings.hideFromBlocked && blocked.contains(PeerId(sender)))) { return }
+            if AyuFiltersManager.shared.shouldHideMessage(message, accountPeerId: accountId, blockedAuthors: blocked) { return }
+        }
+        var attributes = ChatMessageEntryAttributes()
+        attributes.archiveIndex = MessageIndex(id: source, timestamp: date)
+        snapshots.append(.MessageEntry(message, presentation, true, nil, .none, attributes))
+    }
+    for record in deleted where !existing.contains(record.messageId) {
+        if let threadId = location.threadId, threadId != record.topicId { continue }
+        append(originalId: record.messageId, rowId: record.fakeId, date: record.date, sender: record.fromId, name: record.authorName, incoming: record.isIncoming, text: record.text, media: record.mediaSummary, revision: false, photo: ayuArchivedPhoto(record))
+    }
+    for record in revisions {
+        guard let original = originals[record.messageId] else { continue }
+        append(originalId: record.messageId, rowId: record.fakeId, date: original.timestamp, sender: record.fromId, name: record.authorName, incoming: original.flags.contains(.Incoming), text: record.text, media: record.mediaSummary, revision: true)
+    }
+    if !snapshots.isEmpty {
+        entries.append(contentsOf: snapshots)
+        entries.sort()
+    }
 }
 
 func chatHistoryEntriesForView(
@@ -399,6 +527,10 @@ func chatHistoryEntriesForView(
         entries = flatEntries
     }
     
+    if !isMusicPlaylist && !skipViewOnceMedia {
+        appendAyuHistory(state: &currentState, entries: &entries, view: view, location: location, subject: subject, accountId: context.account.peerId, chatPeer: chatPeer, presentation: presentationData, blocked: blockedAuthors, settings: ayuSettings)
+    }
+
     var addBotForumHeader = false
     if location.threadId == nil, let user = chatPeer as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.hasForum), botInfo.flags.contains(.forumManagedByUser), !entries.isEmpty, !view.holeEarlier, !view.isLoading {
         addBotForumHeader = true

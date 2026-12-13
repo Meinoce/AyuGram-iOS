@@ -4474,6 +4474,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
         
         let themeUpdated = strongSelf.appliedItem?.presentationData.theme.theme !== item.presentationData.theme.theme
+        let isRevision = item.message.id.namespace == Namespaces.Message.ayuRevision
+        let isDeleted = item.message.id.namespace == Namespaces.Message.ayuDeleted
+        strongSelf.mainContextSourceNode.contentNode.alpha = isRevision || (isDeleted && AyuSettings.shared.data.semiTransparentDeletedMessages) ? 0.65 : 1.0
+        strongSelf.mainContainerNode.isUserInteractionEnabled = !isRevision && !isDeleted
         let previousContextFrame = strongSelf.mainContainerNode.frame
         strongSelf.mainContainerNode.frame = CGRect(origin: CGPoint(x: 0.0, y: strongSelf.trailingItemSpaceOffset), size: layout.contentSize)
         strongSelf.mainContextSourceNode.frame = CGRect(origin: CGPoint(), size: layout.contentSize)

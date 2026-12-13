@@ -11,6 +11,7 @@ public enum ChatMessageEntryContentType {
 }
 
 public struct ChatMessageEntryAttributes: Equatable {
+    public var archiveIndex: EngineMessage.Index? = nil
     public var rank: CachedChannelAdminRank?
     public var isContact: Bool
     public var contentTypeHint: ChatMessageEntryContentType
@@ -71,6 +72,10 @@ public enum ChatHistoryEntry: Identifiable, Comparable {
     public var stableId: UInt64 {
         switch self {
         case let .MessageEntry(message, _, _, _, _, attributes):
+            if attributes.archiveIndex != nil {
+                // At the same index, revisions precede the deleted or current message.
+                return UInt64(message.stableId)
+            }
             if let groupStableId = attributes.groupStableId {
                 return UInt64(bitPattern: groupStableId) | ((UInt64(2) << 40))
             }
@@ -102,8 +107,8 @@ public enum ChatHistoryEntry: Identifiable, Comparable {
     
     public var index: EngineMessage.Index {
         switch self {
-        case let .MessageEntry(message, _, _, _, _, _):
-            return message.index
+        case let .MessageEntry(message, _, _, _, _, attributes):
+            return attributes.archiveIndex ?? message.index
         case let .MessageGroupEntry(_, messages, _):
             return messages[messages.count - 1].0.index
         case let .UnreadEntry(index, _):

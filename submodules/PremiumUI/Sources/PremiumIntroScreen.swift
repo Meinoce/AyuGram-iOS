@@ -1937,7 +1937,13 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 if case .business = context.component.mode {
                     textString = strings.Business_Description
                 } else {
-                    textString = strings.Premium_Description
+                    if case .settings = context.component.source, AyuSettings.shared.data.localPremium {
+                        textString = AyuStrings.isRussian(strings.baseLanguageCode)
+                            ? "Расширенные настройки AyuGram включены на этом устройстве. Для серверных функций нужна подписка Telegram Premium."
+                            : "Extra AyuGram features are enabled on this device. Server features require a Telegram Premium subscription."
+                    } else {
+                        textString = strings.Premium_Description
+                    }
                 }
             }
             
@@ -3565,7 +3571,9 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
             }
             
             let titleString: String
-            if case .premiumGift = context.component.source {
+            if case .settings = context.component.source, case .premium = context.component.mode, state.isPremium == false, AyuSettings.shared.data.localPremium {
+                titleString = AyuStrings.isRussian(environment.strings.baseLanguageCode) ? "Локальный Premium активен" : "Local Premium is active"
+            } else if case .premiumGift = context.component.source {
                 titleString = environment.strings.Premium_PremiumGift_Title
             } else if case .business = context.component.mode {
                 titleString = environment.strings.Business_Title

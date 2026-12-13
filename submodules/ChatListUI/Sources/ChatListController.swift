@@ -6798,7 +6798,7 @@ public func presentChatListTabBarMenu(
                 let filterType = chatListFilterType(data)
                 var badge: ContextMenuActionBadge?
                 var isDisabled = false
-                if !isPremium && filterCount >= limits.maxFoldersCount {
+                if !isPremium && !AyuSettings.shared.data.localPremium && filterCount >= limits.maxFoldersCount {
                     isDisabled = true
                 }
                 

@@ -223,6 +223,7 @@ public final class AyuDatabase: @unchecked Sendable {
                 entityCreateDate INTEGER NOT NULL
             );
         """)
+        _ = db.execute("CREATE INDEX IF NOT EXISTS idx_deleted_window ON DeletedMessage(userId, dialogId, messageId);")
         _ = db.execute("CREATE INDEX IF NOT EXISTS idx_deleted_lookup ON DeletedMessage(userId, dialogId, topicId, messageId);")
 
         _ = db.execute("""
@@ -351,6 +352,7 @@ public final class AyuDatabase: @unchecked Sendable {
         set.insert(record.messageId)
         self.deletedMessageIdCache[key] = set
         self.lock.unlock()
+        self.invalidateHistory()
         self.eventsPipe.putNext(Void())
     }
 
@@ -372,6 +374,35 @@ public final class AyuDatabase: @unchecked Sendable {
         return rows.compactMap(Self.parseDeletedMessage)
     }
 
+    private var historyGeneration: UInt64 = 0
+
+    private func invalidateHistory() {
+        self.lock.lock()
+        self.historyGeneration &+= 1
+        self.lock.unlock()
+    }
+
+    public var historyVersion: UInt64 {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.historyGeneration
+    }
+
+    // Read just the range represented by this history window, never one query per bubble.
+    public func historySnapshots(userId: Int64, dialogId: Int64, lower: Int32, upper: Int32, deletions: Bool, revisions: Bool) -> ([AyuDeletedMessageRecord], [AyuEditedMessageRecord]) {
+        guard let db = self.db, lower <= upper else { return ([], []) }
+        let bindings: [AyuSqliteValue] = [.int64(userId), .int64(dialogId), .int64(Int64(lower)), .int64(Int64(upper))]
+        let deleted = deletions ? db.query(
+            "SELECT * FROM DeletedMessage WHERE userId = ? AND dialogId = ? AND messageId BETWEEN ? AND ? ORDER BY messageId DESC LIMIT 500;",
+            bindings: bindings
+        ).compactMap(Self.parseDeletedMessage) : []
+        let edited = revisions ? db.query(
+            "SELECT * FROM EditedMessage WHERE userId = ? AND dialogId = ? AND messageId BETWEEN ? AND ? ORDER BY messageId DESC, fakeId DESC LIMIT 500;",
+            bindings: bindings
+        ).compactMap(Self.parseEditedMessage) : []
+        return (deleted, edited)
+    }
+
     public func deletedMessagesCount(userId: Int64, dialogId: Int64) -> Int {
         guard let db = self.db else { return 0 }
         return Int(db.scalarInt64(
@@ -386,6 +417,7 @@ public final class AyuDatabase: @unchecked Sendable {
         self.lock.lock()
         self.deletedMessageIdCache.removeValue(forKey: "\(userId):\(dialogId)")
         self.lock.unlock()
+        self.invalidateHistory()
         self.eventsPipe.putNext(Void())
     }
 
@@ -436,6 +468,7 @@ public final class AyuDatabase: @unchecked Sendable {
             .text(record.mediaSummary),
             .int64(Int64(record.entityCreateDate))
         ])
+        self.invalidateHistory()
         self.eventsPipe.putNext(Void())
     }
 
@@ -608,6 +641,7 @@ public final class AyuDatabase: @unchecked Sendable {
         self.lock.lock()
         self.deletedMessageIdCache.removeAll()
         self.lock.unlock()
+        self.invalidateHistory()
         self.eventsPipe.putNext(Void())
     }
 

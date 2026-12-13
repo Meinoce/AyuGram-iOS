@@ -50,6 +50,14 @@ public extension Peer {
         
         if let restrictionInfo = restrictionInfo {
             for rule in restrictionInfo.rules {
+                // AyuGram is distributed outside the App Store. Keep global,
+                // sensitive-content and non-store restrictions intact.
+                if self is TelegramChannel, platform == "ios",
+                   rule.platform.split(separator: "-").contains("ios"),
+                   !rule.platform.split(separator: "-").contains("all"),
+                   rule.text.lowercased().replacingOccurrences(of: " ", with: "").contains("appstore") {
+                    continue
+                }
                 if rule.reason == "sensitive" {
                     continue
                 }
