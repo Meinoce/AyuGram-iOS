@@ -2570,10 +2570,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 if ayuSettings.showUserMessagesInContextMenu == .visible {
                     ayuItems.append(.action(ContextMenuActionItem(text: AyuStrings.get("UserMessages", languageCode: ayuLang), icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Search"), color: theme.actionSheet.primaryTextColor)
-                    }, action: { controller, _ in
-                        controller.dismiss(completion: {
-                            interfaceInteraction.beginMessageSearch(.member(author), "")
-                        })
+                    }, action: { _, finish in
+                        finish(.default)
+                        interfaceInteraction.beginMessageSearch(.member(author), "")
                     })))
                 }
                 if ayuSettings.quickAdminShortcuts, author.id != context.account.peerId,
@@ -2581,10 +2580,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                    channel.flags.contains(.isCreator) || channel.adminRights != nil {
                     ayuItems.append(.action(ContextMenuActionItem(text: AyuStrings.get("MemberProfile", languageCode: ayuLang), icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/User"), color: theme.actionSheet.primaryTextColor)
-                    }, action: { controller, _ in
-                        controller.dismiss(completion: {
-                            controllerInteraction.openPeer(.user(author), .default, nil, .default)
-                        })
+                    }, action: { _, finish in
+                        finish(.default)
+                        controllerInteraction.openPeer(.user(author), .default, nil, .default)
                     })))
                 }
             }
