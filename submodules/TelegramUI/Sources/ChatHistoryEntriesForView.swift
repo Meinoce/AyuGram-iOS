@@ -64,6 +64,7 @@ func isUndisplayedForumTopicRoot(_ message: Message, location: ChatLocation, add
 func chatHistoryEntriesForView(
     currentState: ChatHistoryEntriesForViewState,
     context: AccountContext,
+    blockedAuthors: Set<PeerId>,
     location: ChatLocation,
     subject: ChatControllerSubject?,
     view: MessageHistoryView,
@@ -186,7 +187,7 @@ func chatHistoryEntriesForView(
         }
 
         if !AyuGhostManager.shared.isShowingFilteredMessages(for: message.id.peerId),
-           AyuFiltersManager.shared.shouldHideMessage(message) {
+           AyuFiltersManager.shared.shouldHideMessage(message, accountPeerId: context.account.peerId, blockedAuthors: blockedAuthors) {
             continue loop
         }
 

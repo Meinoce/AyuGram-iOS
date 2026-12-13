@@ -13,7 +13,7 @@ public final class AyuFiltersManager: @unchecked Sendable {
     private var sharedCompiled: [CompiledRegexEntry] = []
     private var perDialogCompiled: [Int64: [CompiledRegexEntry]] = [:]
     private var exclusionsByDialog: [Int64: Set<String>] = [:]
-    private var hiddenMessageIds: Set<String> = []
+    private var hiddenMessageIds: [PeerId: Set<MessageId>] = [:]
 
     private init() {
         self.rebuildCache()
@@ -54,24 +54,20 @@ public final class AyuFiltersManager: @unchecked Sendable {
         self.lock.unlock()
     }
 
-    public func hideMessageLocally(_ messageId: MessageId) {
+    public func hideMessageLocally(_ messageId: MessageId, accountPeerId: PeerId) {
         self.lock.lock()
-        self.hiddenMessageIds.insert(Self.messageKey(messageId))
+        self.hiddenMessageIds[accountPeerId, default: []].insert(messageId)
         self.lock.unlock()
     }
 
-    public func isLocallyHidden(_ messageId: MessageId) -> Bool {
+    private func isLocallyHidden(_ messageId: MessageId, accountPeerId: PeerId) -> Bool {
         self.lock.lock()
         defer { self.lock.unlock() }
-        return self.hiddenMessageIds.contains(Self.messageKey(messageId))
+        return self.hiddenMessageIds[accountPeerId]?.contains(messageId) == true
     }
 
-    private static func messageKey(_ id: MessageId) -> String {
-        return "\(id.peerId.toInt64()):\(id.namespace):\(id.id)"
-    }
-
-    public func shouldHideMessage(_ message: Message) -> Bool {
-        if self.isLocallyHidden(message.id) {
+    public func shouldHideMessage(_ message: Message, accountPeerId: PeerId, blockedAuthors: Set<PeerId>) -> Bool {
+        if self.isLocallyHidden(message.id, accountPeerId: accountPeerId) {
             return true
         }
         let settings = AyuSettings.shared.data
@@ -89,11 +85,8 @@ public final class AyuFiltersManager: @unchecked Sendable {
         if let fwdAuthor = message.forwardInfo?.author, settings.shadowBanIds.contains(fwdAuthor.id.toInt64()) {
             return true
         }
-        if settings.hideFromBlocked, let author = message.author as? TelegramUser, author.id != message.id.peerId {
-            // Check cached blocked flag if available via shadow list or peer flags
-            if settings.shadowBanIds.contains(author.id.toInt64()) {
-                return true
-            }
+        if settings.hideFromBlocked, let author = message.author, author.id != message.id.peerId, blockedAuthors.contains(author.id) {
+            return true
         }
 
         let isChannel = message.id.peerId.namespace == Namespaces.Peer.CloudChannel

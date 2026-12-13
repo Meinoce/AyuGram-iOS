@@ -1957,8 +1957,38 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         let startTime = CFAbsoluteTimeGetCurrent()
         var measure_isFirstTime = true
         let messageViewQueue = Queue.mainQueue()
+        // Preserve the order of history updates while resolving cached block data
+        // for the active account. Disabled filters need no additional Postbox reads.
+        typealias AyuHistoryUpdate = (ChatHistoryViewUpdate, Int, ChatHistoryLocationInput?, ClosedRange<Int32>?, Set<MessageId>)
+        let filteredHistory: Signal<(AyuHistoryUpdate, Set<PeerId>), NoError> = historyViewUpdate
+        |> mapToQueue { update -> Signal<(AyuHistoryUpdate, Set<PeerId>), NoError> in
+            let settings = AyuSettings.shared.data
+            guard settings.filtersEnabled, settings.hideFromBlocked,
+                  case let .HistoryView(view, _, _, _, _, _, _) = update.0 else {
+                return .single((update, []))
+            }
+            var authors = Set<PeerId>()
+            for entry in view.entries {
+                let message = entry.message
+                if let author = message.author as? TelegramUser, author.id != message.id.peerId {
+                    authors.insert(author.id)
+                }
+            }
+            guard !authors.isEmpty else { return .single((update, [])) }
+            let keys = authors.map { TelegramEngine.EngineData.Item.Peer.IsBlocked(id: $0) }
+            return context.engine.data.get(EngineDataMap(keys))
+            |> map { statuses -> (AyuHistoryUpdate, Set<PeerId>) in
+                var blocked = Set<PeerId>()
+                for (id, status) in statuses {
+                    if case .known(true) = status {
+                        blocked.insert(id)
+                    }
+                }
+                return (update, blocked)
+            }
+        }
         let historyViewTransitionDisposable = (combineLatest(queue: messageViewQueue,
-            historyViewUpdate |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_historyViewUpdate"),
+            filteredHistory |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_historyViewUpdate"),
             self.chatPresentationDataPromise.get() |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_chatPresentationData"),
             selectedMessages |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_selectedMessages"),
             updatingMedia |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_updatingMedia"),
@@ -1984,7 +2014,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             chatThemes |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_chatThemes"),
             deviceContactsNumbers |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_deviceContactsNumbers"),
             contentSettings |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_contentSettings")
-        ) |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_firstChatHistoryTransition")).startStrict(next: { [weak self] update, chatPresentationData, selectedMessages, updatingMedia, networkType, preferredStoryHighQuality, animatedEmojiAndGiftStickers, additionalAnimatedEmojiStickers, customChannelDiscussionReadState, customThreadOutgoingReadState, availableReactions, availableMessageEffects, savedMessageTags, defaultReaction, accountPeer, accountCountry, suggestAudioTranscription, promises, topicAuthorId, translationState, maxReadStoryId, recommendedChannels, audioTranscriptionTrial, chatThemes, deviceContactsNumbers, contentSettings in
+        ) |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_firstChatHistoryTransition")).startStrict(next: { [weak self] historyAndAuthors, chatPresentationData, selectedMessages, updatingMedia, networkType, preferredStoryHighQuality, animatedEmojiAndGiftStickers, additionalAnimatedEmojiStickers, customChannelDiscussionReadState, customThreadOutgoingReadState, availableReactions, availableMessageEffects, savedMessageTags, defaultReaction, accountPeer, accountCountry, suggestAudioTranscription, promises, topicAuthorId, translationState, maxReadStoryId, recommendedChannels, audioTranscriptionTrial, chatThemes, deviceContactsNumbers, contentSettings in
+            let (update, blockedAuthors) = historyAndAuthors
             let (animatedEmojiStickers, premiumGiftStickers, tonGiftStickers) = animatedEmojiAndGiftStickers
             let (historyAppearsCleared, pendingUnpinnedAllMessages, pendingRemovedMessages, currentlyPlayingMessageIdAndType, scrollToMessageId, chatHasBots, allAdMessages) = promises
             
@@ -2264,6 +2295,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 let (filteredEntries, updatedChatHistoryEntriesForViewState) = chatHistoryEntriesForView(
                     currentState: previousChatHistoryEntriesForViewState,
                     context: context,
+                    blockedAuthors: blockedAuthors,
                     location: chatLocation,
                     subject: subject,
                     view: view,

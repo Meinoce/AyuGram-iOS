@@ -108,7 +108,8 @@ private enum AyuDeletedEntry: ItemListNodeEntry {
                 },
                 longTapAction: {
                     onQuery?.copyRecord(record)
-                }
+                },
+                textAlpha: AyuSettings.shared.data.semiTransparentDeletedMessages ? 0.65 : 1.0
             )
         }
     }

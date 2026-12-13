@@ -2560,15 +2560,38 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Clear"), color: theme.actionSheet.destructiveActionTextColor)
                 }, action: { _, f in
                     f(.default)
-                    AyuFiltersManager.shared.hideMessageLocally(message.id)
+                    AyuFiltersManager.shared.hideMessageLocally(message.id, accountPeerId: context.account.peerId)
                     let topVc = controllerInteraction.navigationController()?.topViewController as? ViewController
                     ayuPresentToast(on: topVc, text: AyuStrings.get("HideMessage", languageCode: ayuLang), context: context)
                 })))
             }
 
-            if ayuSettings.showUserMessagesInContextMenu == .visible, let author = message.author, author.id != context.account.peerId, message.id.peerId.namespace != Namespaces.Peer.CloudUser {
+            if let author = message.author as? TelegramUser, message.id.peerId.namespace == Namespaces.Peer.CloudGroup || message.id.peerId.namespace == Namespaces.Peer.CloudChannel {
+                if ayuSettings.showUserMessagesInContextMenu == .visible {
+                    ayuItems.append(.action(ContextMenuActionItem(text: AyuStrings.get("UserMessages", languageCode: ayuLang), icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Search"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { controller, _ in
+                        controller.dismiss(completion: {
+                            interfaceInteraction.beginMessageSearch(.member(author), "")
+                        })
+                    })))
+                }
+                if ayuSettings.quickAdminShortcuts, author.id != context.account.peerId,
+                   let channel = message.peers[message.id.peerId] as? TelegramChannel,
+                   channel.flags.contains(.isCreator) || channel.adminRights != nil {
+                    ayuItems.append(.action(ContextMenuActionItem(text: AyuStrings.get("MemberProfile", languageCode: ayuLang), icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/User"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { controller, _ in
+                        controller.dismiss(completion: {
+                            controllerInteraction.openPeer(.user(author), .default, nil, .default)
+                        })
+                    })))
+                }
+            }
+
+            if ayuSettings.filtersEnabled, let author = message.author, author.id != context.account.peerId, message.id.peerId.namespace != Namespaces.Peer.CloudUser {
                 let isShadowed = AyuSettings.shared.isShadowBanned(author.id)
-                ayuItems.append(.action(ContextMenuActionItem(text: isShadowed ? "Unban Shadow" : "Shadow Ban", textColor: .destructive, icon: { theme in
+                ayuItems.append(.action(ContextMenuActionItem(text: AyuStrings.get(isShadowed ? "RemoveShadowBan" : "ApplyShadowBan", languageCode: ayuLang), textColor: .destructive, icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Restrict"), color: theme.actionSheet.destructiveActionTextColor)
                 }, action: { _, f in
                     f(.default)

@@ -140,6 +140,26 @@ jobs:
 
           ls -lh "$OUTPUT_PATH/AyuGram.ipa" "$OUTPUT_PATH/AyuGram-ESign-Lite.ipa"
 
+      - name: Verify IPA contents before publishing
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, re, zipfile
+          for name, lite in [("AyuGram", False), ("AyuGram-ESign-Lite", True)]:
+              with zipfile.ZipFile("build/artifacts/" + name + ".ipa") as archive:
+                  assert archive.testzip() is None, name
+                  paths = archive.namelist()
+                  main, = [p for p in paths if re.fullmatch(r"Payload/[^/]+[.]app/Info[.]plist", p)]
+                  info = plistlib.loads(archive.read(main))
+                  assert info["CFBundleIdentifier"] == "one.ayugram.ios", name
+                  assert info["CFBundleDisplayName"] == "AyuGram", name
+                  executable = os.path.join(os.path.dirname(main), info["CFBundleExecutable"])
+                  assert archive.getinfo(executable).file_size > 0, name
+                  assert any(".appex/" in p for p in paths) != lite, name
+                  if lite:
+                      assert not any("/Watch/" in p or "/PlugIns/" in p for p in paths), name
+                  print(name, info["CFBundleVersion"], "verified")
+          PY
+
       - name: Upload AyuGram.ipa Artifact
         uses: actions/upload-artifact@v4
         with:

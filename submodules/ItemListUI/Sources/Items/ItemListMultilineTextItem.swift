@@ -15,6 +15,7 @@ public enum ItemListMultilineTextBaseFont {
 public class ItemListMultilineTextItem: ListViewItem, ItemListItem {
     let presentationData: ItemListPresentationData
     let text: String
+    let textAlpha: CGFloat
     let enabledEntityTypes: EnabledEntityTypes
     let font: ItemListMultilineTextBaseFont
     public let sectionId: ItemListSectionId
@@ -27,9 +28,10 @@ public class ItemListMultilineTextItem: ListViewItem, ItemListItem {
     
     public let selectable: Bool
     
-    public init(presentationData: ItemListPresentationData, text: String, enabledEntityTypes: EnabledEntityTypes, font: ItemListMultilineTextBaseFont = .default, sectionId: ItemListSectionId, style: ItemListStyle, action: (() -> Void)? = nil, longTapAction: (() -> Void)? = nil, linkItemAction: ((TextLinkItemActionType, TextLinkItem) -> Void)? = nil, tag: Any? = nil) {
+    public init(presentationData: ItemListPresentationData, text: String, enabledEntityTypes: EnabledEntityTypes, font: ItemListMultilineTextBaseFont = .default, sectionId: ItemListSectionId, style: ItemListStyle, action: (() -> Void)? = nil, longTapAction: (() -> Void)? = nil, linkItemAction: ((TextLinkItemActionType, TextLinkItem) -> Void)? = nil, tag: Any? = nil, textAlpha: CGFloat = 1.0) {
         self.presentationData = presentationData
         self.text = text
+        self.textAlpha = textAlpha
         self.enabledEntityTypes = enabledEntityTypes
         self.font = font
         self.sectionId = sectionId
@@ -294,6 +296,7 @@ public class ItemListMultilineTextItemNode: ListViewItemNode {
                         strongSelf.bottomStripeNode.frame = CGRect(origin: CGPoint(x: bottomStripeInset, y: contentSize.height + bottomStripeOffset), size: CGSize(width: layoutSize.width - bottomStripeInset, height: separatorHeight))
                     }
                     
+                    strongSelf.textNode.alpha = item.textAlpha
                     strongSelf.textNode.frame = CGRect(origin: CGPoint(x: leftInset, y: 11.0), size: titleLayout.size)
                     
                     strongSelf.highlightedBackgroundNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -UIScreenPixel), size: CGSize(width: params.width, height: layout.contentSize.height + UIScreenPixel + UIScreenPixel))
