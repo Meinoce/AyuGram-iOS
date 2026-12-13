@@ -231,7 +231,13 @@ public final class AyuSettings: @unchecked Sendable {
     private let promise: ValuePromise<AyuSettingsData>
 
     private init() {
-        let suite = UserDefaults(suiteName: "group.\(Bundle.main.bundleIdentifier ?? "ph.telegra.Telegraph")") ?? UserDefaults.standard
+        let group = "group.\(Bundle.main.bundleIdentifier ?? "ph.telegra.Telegraph")"
+        let suite: UserDefaults
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil {
+            suite = UserDefaults(suiteName: group) ?? .standard
+        } else {
+            suite = .standard
+        }
         self.defaults = suite
         if let rawData = suite.data(forKey: Self.storageKey),
            let decoded = try? JSONDecoder().decode(AyuSettingsData.self, from: rawData) {
@@ -264,7 +270,9 @@ public final class AyuSettings: @unchecked Sendable {
         self._data = copy
         if let encoded = try? JSONEncoder().encode(copy) {
             self.defaults.set(encoded, forKey: Self.storageKey)
-            UserDefaults.standard.set(encoded, forKey: Self.storageKey)
+            if self.defaults !== UserDefaults.standard {
+                UserDefaults.standard.set(encoded, forKey: Self.storageKey)
+            }
         }
         self.lock.unlock()
         self.promise.set(copy)

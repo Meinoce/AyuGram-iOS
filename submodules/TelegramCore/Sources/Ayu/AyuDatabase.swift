@@ -485,10 +485,11 @@ public final class AyuDatabase: @unchecked Sendable {
         }
     }
 
-    public func upsertFilter(_ filter: AyuRegexFilterRecord) {
-        guard let db = self.db else { return }
+    @discardableResult
+    public func upsertFilter(_ filter: AyuRegexFilterRecord) -> Bool {
+        guard let db = self.db else { return false }
         let dialogBinding: AyuSqliteValue = filter.dialogId.map { .int64($0) } ?? .null
-        _ = db.execute("""
+        guard db.execute("""
             INSERT INTO RegexFilter (id, text, enabled, reversed, caseInsensitive, dialogId)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
@@ -504,7 +505,16 @@ public final class AyuDatabase: @unchecked Sendable {
             .int64(filter.reversed ? 1 : 0),
             .int64(filter.caseInsensitive ? 1 : 0),
             dialogBinding
-        ])
+        ]) else { return false }
+        self.eventsPipe.putNext(Void())
+        return true
+    }
+
+    func restoreExclusions(_ exclusions: [AyuRegexFilterExclusionRecord], importedIds: Set<String>) {
+        guard let db = self.db else { return }
+        for item in exclusions where importedIds.contains(item.filterId) {
+            _ = db.execute("INSERT OR IGNORE INTO RegexFilterExclusion (dialogId, filterId) VALUES (?, ?);", bindings: [.int64(item.dialogId), .text(item.filterId)])
+        }
         self.eventsPipe.putNext(Void())
     }
 

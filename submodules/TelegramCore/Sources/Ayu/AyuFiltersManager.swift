@@ -216,23 +216,28 @@ public final class AyuFiltersManager: @unchecked Sendable {
     public func importFiltersJSON(_ jsonString: String) -> Int {
         guard let data = jsonString.data(using: .utf8) else { return 0 }
         struct ImportPayload: Codable {
-            let filters: [AyuRegexFilterRecord]?
+            let filters: [AyuRegexFilterRecord]
+            let exclusions: [AyuRegexFilterExclusionRecord]?
         }
-        if let payload = try? JSONDecoder().decode(ImportPayload.self, from: data),
-           let filters = payload.filters {
-            for f in filters where Self.isValidRegex(f.text) {
-                AyuDatabase.shared.upsertFilter(f)
+        let decoder = JSONDecoder()
+        let payload: ImportPayload
+        if let decoded = try? decoder.decode(ImportPayload.self, from: data) {
+            payload = decoded
+        } else if let legacy = try? decoder.decode([AyuRegexFilterRecord].self, from: data) {
+            payload = ImportPayload(filters: legacy, exclusions: nil)
+        } else {
+            return 0
+        }
+        var importedIds = Set<String>()
+        for filter in payload.filters where !filter.id.isEmpty && Self.isValidRegex(filter.text) {
+            if AyuDatabase.shared.upsertFilter(filter) {
+                importedIds.insert(filter.id)
             }
-            self.rebuildCache()
-            return filters.count
         }
-        if let filters = try? JSONDecoder().decode([AyuRegexFilterRecord].self, from: data) {
-            for f in filters where Self.isValidRegex(f.text) {
-                AyuDatabase.shared.upsertFilter(f)
-            }
-            self.rebuildCache()
-            return filters.count
+        if let exclusions = payload.exclusions {
+            AyuDatabase.shared.restoreExclusions(exclusions, importedIds: importedIds)
         }
-        return 0
+        self.rebuildCache()
+        return importedIds.count
     }
 }

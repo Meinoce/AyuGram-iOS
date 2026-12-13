@@ -7,6 +7,14 @@ public final class AyuTranslator: @unchecked Sendable {
     private let lock = NSLock()
     private var cache: [String: String] = [:]
 
+    private let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        return URLSession(configuration: configuration)
+    }()
+
     private init() {}
 
     public func translate(text: String, to targetLanguage: String, provider: AyuTranslationProvider) -> Signal<String?, NoError> {
@@ -45,7 +53,7 @@ public final class AyuTranslator: @unchecked Sendable {
 
     private func storeCache(key: String, value: String) {
         self.lock.lock()
-        if self.cache.count > 500 {
+        if self.cache.count >= 500 {
             self.cache.removeAll()
         }
         self.cache[key] = value
@@ -71,9 +79,10 @@ public final class AyuTranslator: @unchecked Sendable {
             var request = URLRequest(url: url, timeoutInterval: 10.0)
             request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
 
-            let task = URLSession.shared.dataTask(with: request) { data, _, _ in
+            let task = self.session.dataTask(with: request) { data, response, error in
                 defer { subscriber.putCompletion() }
-                guard let data,
+                guard error == nil, let response = response as? HTTPURLResponse,
+                      (200..<300).contains(response.statusCode), let data,
                       let root = try? JSONSerialization.jsonObject(with: data) as? [Any],
                       let sentences = root.first as? [Any] else {
                     subscriber.putNext(nil)
@@ -112,9 +121,10 @@ public final class AyuTranslator: @unchecked Sendable {
             request.httpMethod = "POST"
             request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
 
-            let task = URLSession.shared.dataTask(with: request) { data, _, _ in
+            let task = self.session.dataTask(with: request) { data, response, error in
                 defer { subscriber.putCompletion() }
-                guard let data,
+                guard error == nil, let response = response as? HTTPURLResponse,
+                      (200..<300).contains(response.statusCode), let data,
                       let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let texts = root["text"] as? [String],
                       !texts.isEmpty else {

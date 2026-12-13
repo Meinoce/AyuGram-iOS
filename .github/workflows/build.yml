@@ -4,15 +4,6 @@ on:
   push:
     branches: [ master, main ]
   workflow_dispatch:
-    inputs:
-      api_id:
-        description: 'Telegram API ID (optional, overrides secrets/default)'
-        required: false
-        default: ''
-      api_hash:
-        description: 'Telegram API Hash (optional, overrides secrets/default)'
-        required: false
-        default: ''
 
 permissions:
   contents: write
@@ -27,6 +18,7 @@ jobs:
         with:
           submodules: 'recursive'
           fetch-depth: '1'
+          persist-credentials: false
 
       - name: Configure Xcode and Bazel
         run: |
@@ -48,8 +40,6 @@ jobs:
 
       - name: Prepare build configuration (API credentials)
         env:
-          INPUT_API_ID: ${{ github.event.inputs.api_id }}
-          INPUT_API_HASH: ${{ github.event.inputs.api_hash }}
           SECRET_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           SECRET_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
@@ -57,8 +47,8 @@ jobs:
           import json, os
           with open("build-system/appstore-configuration.json", "r", encoding="utf-8") as f:
               cfg = json.load(f)
-          api_id = os.environ.get("INPUT_API_ID") or os.environ.get("SECRET_API_ID") or cfg["api_id"]
-          api_hash = os.environ.get("INPUT_API_HASH") or os.environ.get("SECRET_API_HASH") or cfg["api_hash"]
+          api_id = os.environ.get("SECRET_API_ID") or cfg["api_id"]
+          api_hash = os.environ.get("SECRET_API_HASH") or cfg["api_hash"]
           cfg["api_id"] = str(api_id).strip()
           cfg["api_hash"] = str(api_hash).strip()
           # Keep cfg["bundle_id"] matching fake-codesigning profiles during Bazel build; repack step sets final bundle_id to one.ayugram.ios
@@ -86,7 +76,7 @@ jobs:
           BUILD_NUMBER_OFFSET="$(cat build_number_offset)"
           APP_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')
           COMMIT_COUNT=$(git rev-list --count HEAD || echo 1)
-          BUILD_NUMBER=$((COMMIT_COUNT + BUILD_NUMBER_OFFSET))
+          BUILD_NUMBER=$((COMMIT_COUNT + BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
 
@@ -167,7 +157,7 @@ jobs:
           name: AyuGram iOS ${{ env.APP_VERSION }} (Build ${{ env.BUILD_NUMBER }})
           body: |
             Unsigned sideloadable `.ipa` builds of AyuGram iOS (${{ env.APP_VERSION }}).
-            - `AyuGram.ipa`: Full build (`one.ayugram.ios`, clean entitlements without Apple-restricted capabilities).
+            - `AyuGram.ipa`: Full build (`one.ayugram.ios`, requires re-signing, shared extensions require App Groups).
             - `AyuGram-ESign-Lite.ipa`: Single-bundle variant without `.appex` extensions for ESign / single-cert distribution signing.
           files: |
             build/artifacts/AyuGram.ipa

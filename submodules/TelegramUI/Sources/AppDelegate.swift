@@ -304,17 +304,16 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     private let firebaseRequestVerificationSecretStream = Promise<[String: String]>([:])
     
+    private var storageUnavailable = false
+    private var sharedContainerIdentifier: String?
     private var urlSessions: [URLSession] = []
     private func urlSession(identifier: String) -> URLSession {
         if let existingSession = self.urlSessions.first(where: { $0.configuration.identifier == identifier }) {
             return existingSession
         }
         
-        let baseAppBundleId = Bundle.main.bundleIdentifier!
-        let appGroupName = "group.\(baseAppBundleId)"
-
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
-        configuration.sharedContainerIdentifier = appGroupName
+        configuration.sharedContainerIdentifier = self.sharedContainerIdentifier
         configuration.isDiscretionary = false
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
         self.urlSessions.append(session)
@@ -565,10 +564,33 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         let baseAppBundleId = Bundle.main.bundleIdentifier!
         let appGroupName = "group.\(baseAppBundleId)"
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
-            BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
-        })
-        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
+        let files = FileManager.default
+        let sharedContainer = files.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
+        let appGroupUrl: URL
+        do {
+            // Re-signing may remove App Groups. Keep an existing local installation on
+            // the same storage and keychain even if a later signature adds the group.
+            let support = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let local = support.appendingPathComponent("AyuGram", isDirectory: true)
+            if let sharedContainer, !files.fileExists(atPath: rootPathForBasePath(local.path)) {
+                appGroupUrl = sharedContainer
+                self.sharedContainerIdentifier = appGroupName
+            } else {
+                var directory = local
+                try files.createDirectory(at: directory, withIntermediateDirectories: true)
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try directory.setResourceValues(values)
+                appGroupUrl = directory
+            }
+            let configuration = PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, usePrivateKeychain: self.sharedContainerIdentifier == nil)
+            try PasscodeEnvironment.shared.configure(configuration, privateAccessGroup: {
+                BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
+            })
+        } catch {
+            self.storageUnavailable = true
+            return true
+        }
         
         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
         self.buildConfig = buildConfig
@@ -690,12 +712,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             // mtproto_engine_rust_disabled, the factory's own declines).
             networkEngineFactory: RustNetworkEngineFactory()
         )
-        
-        guard let appGroupUrl = maybeAppGroupUrl else {
-            self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
-            return true
-        }
-        
+
         var isDebugConfiguration = false
         #if DEBUG
         isDebugConfiguration = true
@@ -755,12 +772,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }
         
         if !writeAbilityTestSuccess {
-            let alertController = UIAlertController(title: nil, message: "The device does not have sufficient free space.", preferredStyle: .alert)
-            alertController.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
-                preconditionFailure()
-            }))
-            self.mainWindow?.presentNative(alertController)
-            
+            self.storageUnavailable = true
             return true
         }
         
@@ -1824,6 +1836,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
         self.mainWindow?.updateDeviceMetrics()
         self.window?.makeKeyAndVisible()
+        if self.storageUnavailable {
+            let alert = UIAlertController(title: "AyuGram", message: "Cannot open local storage. Check free space and app signing, then restart AyuGram.", preferredStyle: .alert)
+            self.window?.rootViewController?.present(alert, animated: false)
+            return
+        }
 
         for context in connectionOptions.urlContexts {
             let url = context.url

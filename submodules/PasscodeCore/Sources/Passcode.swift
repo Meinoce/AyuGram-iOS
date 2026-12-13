@@ -13,12 +13,14 @@ public struct PasscodeConfiguration: Equatable, Sendable {
     public let appGroupIdentifier: String
     public let processRole: ProcessRole
     public let biometricKeychainService: String?
+    public let usePrivateKeychain: Bool
     public let keychainScope: String?
 
-    public init(appGroupIdentifier: String, processRole: ProcessRole, biometricKeychainService: String? = nil, keychainScope: String? = nil) {
+    public init(appGroupIdentifier: String, processRole: ProcessRole, biometricKeychainService: String? = nil, keychainScope: String? = nil, usePrivateKeychain: Bool = false) {
         self.appGroupIdentifier = appGroupIdentifier
         self.processRole = processRole
         self.biometricKeychainService = biometricKeychainService
+        self.usePrivateKeychain = usePrivateKeychain
         self.keychainScope = keychainScope
     }
 }
@@ -47,6 +49,7 @@ public final class PasscodeEnvironment: @unchecked Sendable {
             throw PasscodeError.unavailable
         }
         #endif
+        guard !configuration.usePrivateKeychain || configuration.processRole == .mainApp else { throw PasscodeError.unavailable }
         if let current = self.configuration {
             guard current == configuration else { throw PasscodeError.unavailable }
             return
@@ -71,9 +74,13 @@ public final class PasscodeEnvironment: @unchecked Sendable {
 
     public func sharedAccessGroup() throws -> String {
         self.mutex.lock()
-        defer { self.mutex.unlock() }
-        guard let configuration = self.configuration else { throw PasscodeError.unavailable }
-        return configuration.appGroupIdentifier
+        let current = self.configuration
+        self.mutex.unlock()
+        guard let current else { throw PasscodeError.unavailable }
+        if current.usePrivateKeychain {
+            return try self.privateAccessGroup()
+        }
+        return current.appGroupIdentifier
     }
 
     func biometricKeychainService() throws -> String {
