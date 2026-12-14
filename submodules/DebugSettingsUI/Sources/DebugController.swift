@@ -1152,12 +1152,14 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: "SIM BINDING", sectionId: self.section)
         case .simPlanStatusCheck:
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "SIM Plan Check", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                #if compiler(>=6.4)
                 guard let context = arguments.context else {
                     return
                 }
                 presentSimPlanStatusCheck(context: context, present: { controller in
                     arguments.presentController(controller, nil)
                 })
+                #endif
             })
         case .simPlanStatusInfo:
             return ItemListTextItem(presentationData: presentationData, text: .plain("Asks iOS whether this iPhone has an active mobile plan for your number, as India's SIM binding requires. iOS 27 or later."), sectionId: self.section)
@@ -2527,11 +2529,13 @@ private func debugControllerEntries(context: AccountContext?, sharedContext: Sha
     entries.append(.redactSensitiveData(presentationData.theme, loggingSettings.redactSensitiveData))
     entries.append(.logsInfo(presentationData.theme))
 
+    #if compiler(>=6.4)
     if isMainApp, context != nil {
         entries.append(.simBindingHeader)
         entries.append(.simPlanStatusCheck)
         entries.append(.simPlanStatusInfo)
     }
+    #endif
 
     if isMainApp {
         entries.append(.accounts(presentationData.theme))

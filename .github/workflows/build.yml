@@ -32,6 +32,12 @@ jobs:
             fi
           fi
           xcodebuild -version
+          # The Swift code already falls back to the broadcast extension via canImport.
+          # The linker also needs to skip the iOS 27 framework on older SDKs.
+          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
+          if [ ! -d "$SDK_PATH/System/Library/Frameworks/ScreenCaptureKit.framework" ]; then
+            sed -i '' 's/\["-Wl,-weak_framework,ScreenCaptureKit"\]/[]/' submodules/TelegramCallsUI/BUILD
+          fi
 
           if ! command -v bazel >/dev/null 2>&1; then
             brew install bazelisk

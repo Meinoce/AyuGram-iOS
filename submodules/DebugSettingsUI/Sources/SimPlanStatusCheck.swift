@@ -1,3 +1,4 @@
+#if compiler(>=6.4)
 import Foundation
 import UIKit
 import CoreTelephony
@@ -289,3 +290,4 @@ func presentSimPlanStatusCheck(context: AccountContext, present: @escaping (View
         ))
     })
 }
+#endif
