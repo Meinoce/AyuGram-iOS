@@ -793,6 +793,7 @@ func historyFillStore(transaction: Transaction, postbox: Postbox, source: FetchM
         case .threadFromChannel:
             location = .Random
         }
+        AyuMessagesInterceptor.recordRefresh(transaction: transaction, account: accountPeerId, messages: answerToStore)
         let _ = transaction.addMessages(answerToStore, location: location)
 
         // A candidate the server answered as gone but written again while the confirmation was in
@@ -1717,9 +1718,11 @@ func writeFetchedChatListPage(transaction: Transaction, accountPeerId: PeerId, g
     // stored, as after a deletion that lands once the top message is stored. One edited while the answers
     // were in flight is stored as its edit (owner decision 2026-10-25).
     let topMessages = fetchedMessagesWithRecentEdits(transaction: transaction, messages: fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: fetchedChats.storeMessages, logTag: "State", logPrefix: "chat list hole fill, top messages"), since: fetchStartedAt, logTag: "State", logPrefix: "chat list hole fill, top messages")
+    AyuMessagesInterceptor.recordRefresh(transaction: transaction, account: accountPeerId, messages: topMessages)
     let _ = transaction.addMessages(topMessages, location: .UpperHistoryBlock)
     // A forum's topic tops are not its top: stored apart, under R2's hole, they clear none (R3).
     let topicTopMessages = fetchedMessagesWithRecentEdits(transaction: transaction, messages: fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: fetchedChats.topicTopMessages, logTag: "State", logPrefix: "chat list hole fill, topic tops"), since: fetchStartedAt, logTag: "State", logPrefix: "chat list hole fill, topic tops")
+    AyuMessagesInterceptor.recordRefresh(transaction: transaction, account: accountPeerId, messages: topicTopMessages)
     let _ = transaction.addMessages(topicTopMessages, location: .Random)
     refreshStoredForumTopics(transaction: transaction, topics: fetchedChats.forumTopics, messages: topMessages + topicTopMessages)
     let _ = transaction.addMessages(fetchedMessagesWithRecentEdits(transaction: transaction, messages: fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: additionalMessages, logTag: "State", logPrefix: "chat list hole fill, reply targets"), since: fetchStartedAt, logTag: "State", logPrefix: "chat list hole fill, reply targets"), location: .Random)

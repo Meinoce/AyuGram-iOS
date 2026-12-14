@@ -28,6 +28,12 @@ extension ChatControllerImpl {
     }
 
     func forwardMessages(messages: [EngineRawMessage], options: ChatInterfaceForwardOptionsState? = nil, resetCurrent: Bool) {
+        AyuDesk.inspect(self.context, messages) { [weak self] in
+            self?.ayuForwardChecked(messages: messages, options: options, resetCurrent: resetCurrent)
+        }
+    }
+
+    private func ayuForwardChecked(messages: [EngineRawMessage], options: ChatInterfaceForwardOptionsState?, resetCurrent: Bool) {
         let _ = self.presentVoiceMessageDiscardAlert(action: { [weak self] in
             guard let self else {
                 return

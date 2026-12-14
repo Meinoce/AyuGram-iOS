@@ -977,6 +977,7 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
                                     
                                     transaction.updateMessage(id, update: { currentMessage in
                                         if updatedTimestamp != timestamp {
+                                            AyuMessagesInterceptor.recordEditedMessage(transaction: transaction, accountPeerId: accountPeerId, previousMessage: currentMessage, updatedMessage: message)
                                             var updatedLocalTags = message.localTags
                                             if currentMessage.localTags.contains(.OutgoingLiveLocation) {
                                                 updatedLocalTags.insert(.OutgoingLiveLocation)
@@ -1045,6 +1046,7 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
                                         return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: updatedTags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
                                     })
                                 } else {
+                                    AyuMessagesInterceptor.recordDeletedMessages(transaction: transaction, mediaBox: postbox.mediaBox, accountPeerId: accountPeerId, ids: [id])
                                     _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
                                     Logger.shared.log("HistoryValidation", "deleting message \(id) in \(id.peerId)")
                                 }
@@ -1212,6 +1214,7 @@ private func validateReplyThreadBatch(postbox: Postbox, network: Network, transa
                                 
                                 transaction.updateMessage(id, update: { currentMessage in
                                     if updatedTimestamp != timestamp {
+                                        AyuMessagesInterceptor.recordEditedMessage(transaction: transaction, accountPeerId: accountPeerId, previousMessage: currentMessage, updatedMessage: message)
                                         var updatedLocalTags = message.localTags
                                         if currentMessage.localTags.contains(.OutgoingLiveLocation) {
                                             updatedLocalTags.insert(.OutgoingLiveLocation)
@@ -1249,6 +1252,7 @@ private func validateReplyThreadBatch(postbox: Postbox, network: Network, transa
                 
                     for id in removedMessageIds {
                         if !validMessageIds.contains(id) {
+                            AyuMessagesInterceptor.recordDeletedMessages(transaction: transaction, mediaBox: postbox.mediaBox, accountPeerId: accountPeerId, ids: [id])
                             _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
                             Logger.shared.log("HistoryValidation", "deleting thread message \(id) in \(id.peerId)")
                         }
@@ -1420,7 +1424,7 @@ private func syncCoreHistoryValidationRequest(network: Network, inputPeer: Api.I
 
 /// The answer's posts written as `validateBatch` writes them (D2, the recent edits, an answer's pts on what it holds);
 /// returns the ids it holds.
-private func syncCoreHistoryValidationStoreAnswer(transaction: Transaction, storeMessages: [StoreMessage], channelPts: Int32?, previous: [MessageId: Message], sentAt: Double) -> Set<MessageId> {
+private func syncCoreHistoryValidationStoreAnswer(accountPeerId: PeerId, transaction: Transaction, storeMessages: [StoreMessage], channelPts: Int32?, previous: [MessageId: Message], sentAt: Double) -> Set<MessageId> {
     let answerNotDeleted = fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: storeMessages, logTag: "HistoryValidation", logPrefix: "core validation", keepingStored: true)
     let answerToStore = fetchedMessagesWithRecentEdits(transaction: transaction, messages: answerNotDeleted, since: sentAt, logTag: "HistoryValidation", logPrefix: "core validation")
     var validMessageIds = Set<MessageId>()
@@ -1453,6 +1457,7 @@ private func syncCoreHistoryValidationStoreAnswer(transaction: Transaction, stor
         }
         transaction.updateMessage(id, update: { currentMessage in
             if updatedTimestamp != timestamp {
+                AyuMessagesInterceptor.recordEditedMessage(transaction: transaction, accountPeerId: accountPeerId, previousMessage: currentMessage, updatedMessage: message)
                 var updatedLocalTags = message.localTags
                 if currentMessage.localTags.contains(.OutgoingLiveLocation) {
                     updatedLocalTags.insert(.OutgoingLiveLocation)
@@ -1664,6 +1669,7 @@ extension AccountStateManager.Impl {
     func syncCoreHistoryValidationCommit(_ host: SyncCoreHost, token: SyncCoreToken, box: SyncCoreHistoryValidationBox) {
         let queue = self.queue
         let postbox = self.postbox
+        let accountPeerId = self.accountPeerId
         let resets = self.chatListResetEpoch
         let gaps = self.historyGapEpochs
         let peerId = box.validation.peerId
@@ -1683,7 +1689,7 @@ extension AccountStateManager.Impl {
             let pts = (transaction.getPeerChatState(peerId) as? ChannelState)?.pts
             var stamped: [MessageId]
             if let storeMessages = box.storeMessages {
-                let _ = syncCoreHistoryValidationStoreAnswer(transaction: transaction, storeMessages: storeMessages, channelPts: box.channelPts, previous: box.previous, sentAt: box.sentAt)
+                let _ = syncCoreHistoryValidationStoreAnswer(accountPeerId: accountPeerId, transaction: transaction, storeMessages: storeMessages, channelPts: box.channelPts, previous: box.previous, sentAt: box.sentAt)
                 // The found posts the page left out, from the confirmation's copies (I-2: a post edited in the gap is
                 // written as the server has it before it is stamped).
                 let foundOutside = box.foundMessages.filter { message in
@@ -1692,7 +1698,7 @@ extension AccountStateManager.Impl {
                     }
                     return false
                 }
-                let _ = syncCoreHistoryValidationStoreAnswer(transaction: transaction, storeMessages: foundOutside, channelPts: nil, previous: box.previous, sentAt: box.sentAt)
+                let _ = syncCoreHistoryValidationStoreAnswer(accountPeerId: accountPeerId, transaction: transaction, storeMessages: foundOutside, channelPts: nil, previous: box.previous, sentAt: box.sentAt)
                 stamped = Array(box.found.subtracting(box.answerIds))
             } else {
                 stamped = Array(box.previous.keys)
@@ -1704,6 +1710,7 @@ extension AccountStateManager.Impl {
             }
             for id in box.absent where !box.answerIds.contains(id) && transaction.messageExists(id: id) {
                 // The server no longer has it, whatever the view's tag (I-1: untagging it kept a ghost, stamped).
+                AyuMessagesInterceptor.recordDeletedMessages(transaction: transaction, mediaBox: postbox.mediaBox, accountPeerId: accountPeerId, ids: [id])
                 _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
                 Logger.shared.log("HistoryValidation", "deleting message \(id) in \(id.peerId)")
             }

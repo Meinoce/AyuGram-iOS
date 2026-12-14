@@ -181,10 +181,7 @@ jobs:
         with:
           tag_name: ayugram-${{ env.APP_VERSION }}-b${{ env.BUILD_NUMBER }}-${{ github.run_number }}
           name: AyuGram iOS ${{ env.APP_VERSION }} (Build ${{ env.BUILD_NUMBER }})
-          body: |
-            Unsigned sideloadable `.ipa` builds of AyuGram iOS (${{ env.APP_VERSION }}).
-            - `AyuGram.ipa`: Full build (`one.ayugram.ios`, requires re-signing, shared extensions require App Groups).
-            - `AyuGram-ESign-Lite.ipa`: Single-bundle variant without `.appex` extensions for ESign / single-cert distribution signing.
+          body_path: RELEASE_RU.md
           files: |
             build/artifacts/AyuGram.ipa
             build/artifacts/AyuGram-ESign-Lite.ipa

@@ -446,6 +446,9 @@ func updateChatPresentationInterfaceStateImpl(
                 guard let selfController else {
                     return
                 }
+                if let message, selfController.isNodeLoaded, selfController.chatDisplayNode.ayuReplySource?.0 != message.id {
+                    selfController.chatDisplayNode.ayuReplySource = (message.id, message.text)
+                }
                 if message != selfController.presentationInterfaceState.replyMessage.flatMap(EngineMessage.init) {
                     selfController.updateChatPresentationInterfaceState(interactive: false, { presentationInterfaceState in
                         return presentationInterfaceState.updatedReplyMessage(message?._asMessage())
@@ -455,6 +458,7 @@ func updateChatPresentationInterfaceStateImpl(
         }
     } else {
         if let replyMessageState = selfController.replyMessageState {
+            if selfController.isNodeLoaded { selfController.chatDisplayNode.ayuReplySource = nil }
             selfController.replyMessageState = nil
             replyMessageState.1.dispose()
             updatedChatPresentationInterfaceState = updatedChatPresentationInterfaceState.updatedReplyMessage(nil)

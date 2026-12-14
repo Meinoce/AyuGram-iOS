@@ -476,6 +476,85 @@ public final class AyuDatabase: @unchecked Sendable {
         return true
     }
 
+    public func recentEdits(user: Int64, chat: Int64) -> [AyuEditedMessageRecord] {
+        let rows = db?.query("SELECT * FROM EditedMessage WHERE userId=? AND dialogId=? ORDER BY fakeId DESC LIMIT 2000", bindings: [.int64(user), .int64(chat)]) ?? []
+        return rows.compactMap(Self.parseEditedMessage)
+    }
+
+    // -1 keeps the current unlimited policy, 0 disables future copies.
+    public static func retention(user: Int64, chat: Int64) -> [Int] {
+        let value = UserDefaults.standard.array(forKey: "ayu.days.\(user).\(chat)") as? [Int]
+        return value?.count == 4 ? value! : [-1, -1, -1, -1]
+    }
+
+    public static func slot(_ type: String) -> Int {
+        switch type {
+        case "photo", "sticker": return 1
+        case "video", "round", "gif": return 2
+        case "voice", "file": return 3
+        default: return 0
+        }
+    }
+
+    public func sweep(user: Int64) {
+        let prefix = "ayu.days.\(user)."
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+            if let chat = Int64(key.dropFirst(prefix.count)) {
+                _ = retentionPlan(user: user, chat: chat, days: Self.retention(user: user, chat: chat), apply: true)
+            }
+        }
+    }
+
+    public func retentionPlan(user: Int64, chat: Int64, days: [Int], apply: Bool) -> String {
+        guard days.count == 4, let db else { return "Архив недоступен" }
+        let args: [AyuSqliteValue] = [.int64(user), .int64(chat)]
+        let now = Int64(Date().timeIntervalSince1970)
+        var earliest: Int64?
+        var count = 0
+        var bytes: Int64 = 0
+        var errors = 0
+        let folder = URL(fileURLWithPath: AyuAttachmentsManager.attachmentsDirectoryPath).standardizedFileURL.path
+        for table in ["DeletedMessage", "EditedMessage"] {
+            let columns = table == "DeletedMessage" ? ",mediaType,localMediaPath,localThumbPath" : ""
+            for row in db.query("SELECT fakeId,messageId,entityCreateDate\(columns) FROM \(table) WHERE userId=? AND dialogId=?", bindings: args) {
+                let limit = days[Self.slot(Self.text(row, "mediaType"))]
+                guard limit >= 0 else { continue }
+                let expires = Self.int64(row, "entityCreateDate") + Int64(limit) * 86400
+                if expires > now {
+                    earliest = min(earliest ?? expires, expires)
+                    continue
+                }
+                count += 1
+                let base = "\(user)_\(chat)_\(Self.int64(row, "messageId"))"
+                var failed = false
+                for field in ["localMediaPath", "localThumbPath"] {
+                    let path = Self.text(row, field)
+                    guard !path.isEmpty else { continue }
+                    let name = (path as NSString).lastPathComponent
+                    guard name.hasPrefix(base + ".") || name.hasPrefix(base + "_thumb.") else { continue }
+                    let target = (folder as NSString).appendingPathComponent(name)
+                    if let attrs = try? FileManager.default.attributesOfItem(atPath: target) {
+                        bytes += (attrs[.size] as? NSNumber)?.int64Value ?? 0
+                        if apply {
+                            do { try FileManager.default.removeItem(atPath: target) }
+                            catch { failed = true }
+                        }
+                    }
+                }
+                if apply && (failed || !db.execute("DELETE FROM \(table) WHERE userId=? AND dialogId=? AND fakeId=?", bindings: args + [.int64(Self.int64(row, "fakeId"))])) {
+                    errors += 1
+                }
+            }
+        }
+        if apply && count > 0 {
+            self.loadDeletedIdCache()
+            self.invalidateHistory()
+            self.eventsPipe.putNext(Void())
+        }
+        let next = earliest.map { DateFormatter.localizedString(from: Date(timeIntervalSince1970: Double($0)), dateStyle: .short, timeStyle: .short) } ?? "—"
+        return "Записей к очистке — \(count), вложения — \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)). Следующий срок — \(next). Ошибок — \(errors)."
+    }
+
     public func editedMessages(userId: Int64, dialogId: Int64, messageId: Int32) -> [AyuEditedMessageRecord] {
         guard let db = self.db else { return [] }
         let rows = db.query(

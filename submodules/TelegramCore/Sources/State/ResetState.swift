@@ -290,9 +290,11 @@ private func writeAccountReset(postbox: Postbox, network: Network, accountPeerId
                     confirmedTops.append(message)
                 }
             }
+            AyuMessagesInterceptor.recordRefresh(transaction: transaction, account: accountPeerId, messages: topMessages)
             let _ = transaction.addMessages(confirmedTops, location: .UpperHistoryBlock)
             let _ = transaction.addMessages(unconfirmedTops, location: .Random)
             let topicTopMessages = fetchedMessagesWithRecentEdits(transaction: transaction, messages: fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: fetchedChats.topicTopMessages, logTag: "State", logPrefix: "account reset, topic tops"), since: fetched.fetchStartedAt, logTag: "State", logPrefix: "account reset, topic tops")
+            AyuMessagesInterceptor.recordRefresh(transaction: transaction, account: accountPeerId, messages: topicTopMessages)
             let _ = transaction.addMessages(topicTopMessages, location: .Random)
             refreshStoredForumTopics(transaction: transaction, topics: fetchedChats.forumTopics, messages: topMessages + topicTopMessages)
             let _ = transaction.addMessages(fetchedMessagesWithRecentEdits(transaction: transaction, messages: fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: additionalMessages, logTag: "State", logPrefix: "account reset, reply targets"), since: fetched.fetchStartedAt, logTag: "State", logPrefix: "account reset, reply targets"), location: .Random)
@@ -349,6 +351,7 @@ private func writeAccountReset(postbox: Postbox, network: Network, accountPeerId
                 Logger.shared.log("State", "account reset: kept the stored messages above the tops of \(keptAboveTop.sorted()) (channels, and private chats or basic groups with the account's stored pts past the reset's)")
             }
             if !ghostTail.isEmpty {
+                AyuMessagesInterceptor.recordDeletedMessages(transaction: transaction, mediaBox: postbox.mediaBox, accountPeerId: accountPeerId, ids: ghostTail)
                 let deletedIds = deleteStoredMessagesAsReceivedDeletion(transaction: transaction, mediaBox: postbox.mediaBox, ids: ghostTail)
                 Logger.shared.log("State", "account reset: deleted \(deletedIds.count) stored message(s) above the fetched top messages")
                 // Its tops were stored while their tails still were, so `.UpperHistoryBlock` cleared no hole above them;

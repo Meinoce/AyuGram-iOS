@@ -301,6 +301,7 @@ final class AuthorizedApplicationContext {
         }))
 
         let engine = context.engine
+        AyuDesk.start(context)
         self.ayuChangesDisposable.set((AyuMessagesInterceptor.incomingChanges
         |> deliverOnMainQueue).start(next: { [weak self] accountId, id, deleted in
             guard let self, self.context.account.peerId == accountId else { return }
@@ -342,6 +343,11 @@ final class AuthorizedApplicationContext {
             if let strongSelf = self, let (messages, _, notify, threadData) = messageList.last, let firstMessage = messages.first {
                 let ayu = AyuSettings.shared.data
                 let active = UIApplication.shared.applicationState == .active
+                for (batch, _, _, _) in messageList {
+                    for incoming in batch where incoming.flags.contains(.Incoming) {
+                        AyuDesk.received(context, incoming.id, incoming.text, active)
+                    }
+                }
                 let ru = AyuStrings.isRussian(context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode)
                 for (batch, _, shouldNotify, _) in messageList where shouldNotify {
                     guard let event = batch.first, event.flags.contains(.Incoming),

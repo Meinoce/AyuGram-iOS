@@ -100,6 +100,12 @@ public final class AyuFiltersManager: @unchecked Sendable {
         }
 
         let dialogId = message.id.peerId.toInt64()
+        let key = "ayu.preview.\(accountPeerId.toInt64()).\(dialogId)"
+        if let rule = UserDefaults.standard.stringArray(forKey: key), rule.count == 2,
+           !rule[0].isEmpty, text.localizedCaseInsensitiveContains(rule[0]),
+           !(rule[1] == "1" && message.attributes.contains(where: { $0 is ReplyMessageAttribute })) {
+            return true
+        }
         return self.matchesAnyFilter(text: text, dialogId: dialogId)
     }
 

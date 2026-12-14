@@ -326,9 +326,11 @@ func applyStoredMessageConfirmation(transaction: Transaction, accountPeerId: Pee
         }
     }
 
+    AyuMessagesInterceptor.recordDeletedMessages(transaction: transaction, mediaBox: mediaBox, accountPeerId: accountPeerId, ids: missingIds)
     let deletedIds = deleteStoredMessagesAsReceivedDeletion(transaction: transaction, mediaBox: mediaBox, ids: missingIds)
     if !refreshed.isEmpty {
         updatePeers(transaction: transaction, accountPeerId: accountPeerId, peers: confirmation.peers)
+        AyuMessagesInterceptor.recordRefresh(transaction: transaction, account: accountPeerId, messages: refreshed)
         let _ = transaction.addMessages(refreshed, location: .Random)
     }
 

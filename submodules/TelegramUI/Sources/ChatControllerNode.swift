@@ -5543,12 +5543,44 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
+    var ayuReplySource: (EngineMessage.Id, String)?
+    private var ayuApprovedDraft: String?
+
     func sendCurrentMessage(silentPosting: Bool? = nil, scheduleTime: Int32? = nil, repeatPeriod: Int32? = nil, postpone: Bool = false, messageEffect: ChatSendMessageEffect? = nil, sendWithoutFormatting: Bool = false, completion: @escaping () -> Void = {}) {
         guard let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode else {
             return
         }
+        let state = self.chatPresentationInterfaceState
+        if let peer = self.chatLocation.peerId, state.interfaceState.editMessage == nil {
+            if let source = self.ayuReplySource, let current = state.replyMessage, source.0 == current.id, current.text != source.1 {
+                AyuDesk.show("Источник ответа изменился", "Было\n\(source.1.prefix(400))\n\nСейчас\n\(current.text.prefix(400))\n\nЧерновик сохранён. Проверьте его и нажмите отправку ещё раз.", [
+                    ("Ответить на новую версию", { [weak self] in
+                        self?.ayuReplySource = (current.id, current.text)
+                        self?.controller?.updateChatPresentationInterfaceState(interactive: false, { presentation in
+                            presentation.updatedInterfaceState { input in
+                                guard var subject = input.replyMessageSubject, subject.messageId == current.id else { return input }
+                                subject.quote = nil
+                                return input.withUpdatedReplyMessageSubject(subject)
+                            }
+                        })
+                    }),
+                    ("Убрать ответ", { [weak self] in
+                        self?.ayuReplySource = nil
+                        self?.interfaceInteraction?.setupReplyMessage(nil, nil, { _, f in f() })
+                    })
+                ])
+                return
+            }
+            let draft = textInputPanelNode.inputTextState.inputText.string
+            let key = AyuAlerts.dialogKey(self.context, peer) + ":" + draft
+            if self.ayuApprovedDraft != key, let warning = AyuDesk.recipientWarning(self.context, peer, state.renderedPeer?.peer?.debugDisplayTitle ?? "", draft) {
+                AyuDesk.show("Проверьте адресата", warning, [("Разрешить следующую отправку", { [weak self] in self?.ayuApprovedDraft = key })])
+                return
+            }
+            self.ayuApprovedDraft = nil
+        }
         self.historyNode.justSentTextMessage = true
-        
+
         if let richTextInputNode = textInputPanelNode.richTextInputNode, richTextInputNode.isInputFirstResponder {
             richTextInputNode.applyAutocorrection()
         }

@@ -128,6 +128,7 @@ extension ReplayContext {
             }
         }
 
+        AyuMessagesInterceptor.recordRefresh(transaction: transaction, account: accountPeerId, messages: messages)
         let _ = transaction.addMessages(messages, location: location)
         if atTheTop {
             for message in messages {

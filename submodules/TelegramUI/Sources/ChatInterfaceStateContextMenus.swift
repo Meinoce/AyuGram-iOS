@@ -667,7 +667,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                             messageEntities = attribute.entities
                         }
                         if let attribute = attribute as? RestrictedContentMessageAttribute {
-                            restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) ?? ""
+                            restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 })
                         }
                     }
                     
@@ -1380,7 +1380,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                             if let diceEmoji = diceEmoji {
                                 UIPasteboard.general.string = diceEmoji
                             } else {
-                                let copyTextWithEntities = {
+                                let performAyuCopy = {
                                     if let richMessageInstantPage {
                                         // Copy a rich message in the new WYSIWYG-editor clipboard formats
                                         // (fragment + RTF + plain) so it pastes into the composer with full
@@ -1400,7 +1400,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                                             messageEntities = attribute.entities
                                         }
                                         if let attribute = attribute as? RestrictedContentMessageAttribute {
-                                            restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) ?? ""
+                                            restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 })
                                         }
                                         if let attribute = attribute as? AudioTranscriptionMessageAttribute {
                                             messageText = attribute.text
@@ -1427,6 +1427,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                                         let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_MessageCopied)
                                         controllerInteraction.displayUndo(content)
                                     })
+                                }
+                                let copyTextWithEntities: () -> Void = {
+                                    AyuDesk(context, message).checkCopy(performAyuCopy)
                                 }
                                 if resourceAvailable {
                                     for media in message.effectiveMedia {
@@ -2447,7 +2450,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                                 messageEntities = attribute.entities
                             }
                             if let attribute = attribute as? RestrictedContentMessageAttribute {
-                                restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) ?? ""
+                                restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 })
                             }
                         }
                         
@@ -2518,6 +2521,14 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
         if !ayuIsBusinessLinkSetup {
             var ayuItems: [ContextMenuItem] = []
+            if message.id.namespace == Namespaces.Message.Cloud && !message.containsSecretMedia {
+                ayuItems.append(.action(ContextMenuActionItem(text: "AyuGram · Инструменты чата", icon: { _ in nil }, action: { _, f in
+                    f(.default)
+                    Queue.mainQueue().after(0.35) {
+                        AyuDesk(context, message).menu()
+                    }
+                })))
+            }
             if message.id.peerId.namespace == Namespaces.Peer.CloudUser, message.id.peerId != context.account.peerId,
                message.id.namespace == Namespaces.Message.Cloud {
                 let key = AyuAlerts.dialogKey(context, message.id.peerId)

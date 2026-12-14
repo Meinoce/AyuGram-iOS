@@ -14,6 +14,18 @@ public final class AyuAttachmentsManager: @unchecked Sendable {
         try? FileManager.default.createDirectory(atPath: Self.attachmentsDirectoryPath, withIntermediateDirectories: true, attributes: nil)
     }
 
+    static func archiveType(_ message: Message) -> String {
+        for media in message.media {
+            if media is TelegramMediaImage { return "photo" }
+            if let file = media as? TelegramMediaFile {
+                if file.isSticker { return "sticker" }
+                if file.isVoice { return "voice" }
+                return file.isVideo || file.isInstantVideo || file.isAnimated ? "video" : "file"
+            }
+        }
+        return ""
+    }
+
     public func preserveMediaIfCached(mediaBox: MediaBox, message: Message, accountPeerId: PeerId) -> (mediaPath: String, thumbPath: String, mediaType: String, summary: String) {
         var mediaType = ""
         var summary = ""
