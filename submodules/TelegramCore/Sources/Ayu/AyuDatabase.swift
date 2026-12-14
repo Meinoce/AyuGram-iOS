@@ -308,15 +308,16 @@ public final class AyuDatabase: @unchecked Sendable {
         return self.deletedMessageIdCache["\(userId):\(dialogId)"]?.contains(messageId) ?? false
     }
 
-    public func addDeletedMessage(_ record: AyuDeletedMessageRecord) {
-        guard let db = self.db else { return }
+    @discardableResult
+    public func addDeletedMessage(_ record: AyuDeletedMessageRecord) -> Bool {
+        guard let db = self.db else { return false }
         let exists = (db.scalarInt64(
             "SELECT COUNT(*) FROM DeletedMessage WHERE userId = ? AND dialogId = ? AND messageId = ?;",
             bindings: [.int64(record.userId), .int64(record.dialogId), .int64(Int64(record.messageId))]
         ) ?? 0) > 0
-        if exists { return }
+        if exists { return false }
 
-        _ = db.execute("""
+        guard db.execute("""
             INSERT INTO DeletedMessage (
                 userId, dialogId, peerId, fromId, authorName, topicId, messageId, groupedId,
                 date, editDate, views, isIncoming, text, entitiesJson, mediaType, mediaSummary,
@@ -344,7 +345,7 @@ public final class AyuDatabase: @unchecked Sendable {
             .text(record.forwardAuthor),
             .int64(Int64(record.replyToMessageId)),
             .int64(Int64(record.entityCreateDate))
-        ])
+        ]) else { return false }
 
         self.lock.lock()
         let key = "\(record.userId):\(record.dialogId)"
@@ -354,6 +355,7 @@ public final class AyuDatabase: @unchecked Sendable {
         self.lock.unlock()
         self.invalidateHistory()
         self.eventsPipe.putNext(Void())
+        return true
     }
 
     public func deletedMessages(userId: Int64, dialogId: Int64, searchQuery: String = "", limit: Int = 200) -> [AyuDeletedMessageRecord] {
@@ -437,8 +439,9 @@ public final class AyuDatabase: @unchecked Sendable {
 
     // MARK: - Edited Messages
 
-    public func addEditedMessage(_ record: AyuEditedMessageRecord) {
-        guard let db = self.db else { return }
+    @discardableResult
+    public func addEditedMessage(_ record: AyuEditedMessageRecord) -> Bool {
+        guard let db = self.db else { return false }
         // Avoid duplicate consecutive identical revision
         let lastRows = db.query(
             "SELECT text, mediaSummary FROM EditedMessage WHERE userId = ? AND dialogId = ? AND messageId = ? ORDER BY fakeId DESC LIMIT 1;",
@@ -448,10 +451,10 @@ public final class AyuDatabase: @unchecked Sendable {
            case let .text(lastText) = last["text"],
            case let .text(lastMedia) = last["mediaSummary"],
            lastText == record.text && lastMedia == record.mediaSummary {
-            return
+            return false
         }
 
-        _ = db.execute("""
+        guard db.execute("""
             INSERT INTO EditedMessage (
                 userId, dialogId, messageId, fromId, authorName, date, editDate, text, entitiesJson, mediaSummary, entityCreateDate
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
@@ -467,9 +470,10 @@ public final class AyuDatabase: @unchecked Sendable {
             .text(record.entitiesJson),
             .text(record.mediaSummary),
             .int64(Int64(record.entityCreateDate))
-        ])
+        ]) else { return false }
         self.invalidateHistory()
         self.eventsPipe.putNext(Void())
+        return true
     }
 
     public func editedMessages(userId: Int64, dialogId: Int64, messageId: Int32) -> [AyuEditedMessageRecord] {

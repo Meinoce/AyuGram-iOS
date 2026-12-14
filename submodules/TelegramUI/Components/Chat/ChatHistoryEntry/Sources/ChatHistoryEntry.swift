@@ -72,6 +72,9 @@ public enum ChatHistoryEntry: Identifiable, Comparable {
     public var stableId: UInt64 {
         switch self {
         case let .MessageEntry(message, _, _, _, _, attributes):
+            if message.id.namespace == -103 {
+                return (UInt64(15) << 40) | UInt64(message.stableId)
+            }
             if attributes.archiveIndex != nil {
                 // At the same index, revisions precede the deleted or current message.
                 return UInt64(message.stableId)

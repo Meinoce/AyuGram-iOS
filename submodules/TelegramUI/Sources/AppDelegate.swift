@@ -1559,11 +1559,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     }
                     self.mainWindow.topLevelOverlayControllers = [context.sharedApplicationContext.overlayMediaController, context.notificationController]
                     (context.context.sharedContext as? SharedAccountContextImpl)?.notificationController = context.notificationController
-                    var authorizeNotifications = true
-                    if #available(iOS 10.0, *) {
-                        authorizeNotifications = false
-                    }
-                    self.registerForNotifications(context: context.context, authorize: authorizeNotifications)
+                    self.registerForNotifications(context: context.context, authorize: true)
                     
                     self.resetIntentsIfNeeded(context: context.context)
                     self.crashReportPromptDisposable.set(setupCrashReportPrompt(context: context.context, isInternalBuild: buildConfig.isInternalBuild, navigationController: context.rootController, present: { [weak appDelegate = self, weak applicationContext = context] controller in
@@ -2307,7 +2303,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        Logger.shared.log("App \(self.episodeId)", "register for notifications: didRegisterForRemoteNotificationsWithDeviceToken (deviceToken: \(hexString(deviceToken)))")
+        Logger.shared.log("App \(self.episodeId)", "register for notifications: didRegisterForRemoteNotificationsWithDeviceToken")
         self.notificationTokenPromise.set(.single(deviceToken))
     }
     
@@ -3291,6 +3287,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.notification.request.identifier == "ayu.test" {
+            completionHandler()
+            return
+        }
         if response.notification.request.content.userInfo[CallUnlockVideoNotificationState.userInfoKey] != nil {
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                 let _ = (self.sharedContextPromise.get()
@@ -3323,7 +3323,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                 } else {
                     if let (peerId, threadId) = peerIdFromNotification(response.notification) {
                         var messageId: MessageId? = nil
-                        if response.notification.request.content.categoryIdentifier == "c" || response.notification.request.content.categoryIdentifier == "t" {
+                        if (response.notification.request.identifier.hasPrefix("ayu.") && !response.notification.request.identifier.hasSuffix(".delete")) || response.notification.request.content.categoryIdentifier == "c" || response.notification.request.content.categoryIdentifier == "t" {
                             messageId = messageIdFromNotification(peerId: peerId, notification: response.notification)
                         }
                         let storyId = storyIdFromNotification(peerId: peerId, notification: response.notification)
@@ -3429,7 +3429,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             Logger.shared.log("App \(self.episodeId)", "register for notifications: received settings: \(settings.authorizationStatus)")
             
             switch (settings.authorizationStatus, authorize) {
-                case (.authorized, _), (.notDetermined, true):
+                case (.authorized, _), (.provisional, _), (.notDetermined, true):
                     var authorizationOptions: UNAuthorizationOptions = [.badge, .sound, .alert, .carPlay]
                     if #available(iOS 12.0, *) {
                         authorizationOptions.insert(.providesAppNotificationSettings)
@@ -3504,12 +3504,18 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             return
         }
         
+        if notification.request.identifier.hasPrefix("ayu.") {
+            completionHandler([.banner, .list, .sound])
+            return
+        }
         let _ = (accountIdFromNotification(notification, sharedContext: self.sharedContextPromise.get())
+        |> take(1)
         |> deliverOnMainQueue).start(next: { accountId in
-            if let context = self.contextValue {
-                if let accountId = accountId, context.context.account.id != accountId || notification.request.content.userInfo["url"] != nil {
-                    completionHandler([.banner, .list])
-                }
+            // The active account already displays a native in-app banner.
+            if let context = self.contextValue, accountId == context.context.account.id, notification.request.content.userInfo["url"] == nil {
+                completionHandler([])
+            } else {
+                completionHandler([.banner, .list])
             }
         })
     }

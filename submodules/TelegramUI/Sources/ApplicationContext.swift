@@ -115,6 +115,7 @@ final class AuthorizedApplicationContext {
     private let passcodeLockDisposable = MetaDisposable()
     private let loggedOutDisposable = MetaDisposable()
     private let inAppNotificationSettingsDisposable = MetaDisposable()
+    private let ayuChangesDisposable = MetaDisposable()
     private let notificationMessagesDisposable = MetaDisposable()
     private let termsOfServiceUpdatesDisposable = MetaDisposable()
     private let termsOfServiceProceedToBotDisposable = MetaDisposable()
@@ -300,6 +301,15 @@ final class AuthorizedApplicationContext {
         }))
 
         let engine = context.engine
+        self.ayuChangesDisposable.set((AyuMessagesInterceptor.incomingChanges
+        |> deliverOnMainQueue).start(next: { [weak self] accountId, id, deleted in
+            guard let self, self.context.account.peerId == accountId else { return }
+            let key = AyuAlerts.dialogKey(self.context, id.peerId)
+            guard AyuSettings.shared.data.watchedDialogs?.contains(key) == true else { return }
+            let ru = AyuStrings.isRussian(self.context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode)
+            let body = deleted ? (ru ? "Входящее сообщение удалено" : "Incoming message deleted") : (ru ? "Входящее сообщение изменено" : "Incoming message edited")
+            AyuAlerts.send(context: self.context, id: id, thread: nil, kind: deleted ? "delete" : "edit", body: body, sound: false)
+        }))
         self.notificationMessagesDisposable.set((context.account.stateManager.notificationMessages
         |> mapToSignal { messageList in
             return engine.data.get(EngineDataMap(
@@ -330,6 +340,21 @@ final class AuthorizedApplicationContext {
             }
 
             if let strongSelf = self, let (messages, _, notify, threadData) = messageList.last, let firstMessage = messages.first {
+                let ayu = AyuSettings.shared.data
+                let active = UIApplication.shared.applicationState == .active
+                let ru = AyuStrings.isRussian(context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode)
+                for (batch, _, shouldNotify, _) in messageList where shouldNotify {
+                    guard let event = batch.first, event.flags.contains(.Incoming),
+                          abs(Date().timeIntervalSince1970 - Double(event.timestamp)) < 120,
+                          event.forwardInfo?.flags.contains(.isImported) != true,
+                          !event.attributes.contains(where: { ($0 as? NotificationInfoMessageAttribute)?.flags.contains(.muted) == true }) else { continue }
+                    let screenshot = event.media.contains { ($0 as? TelegramMediaAction)?.action == .historyScreenshot }
+                    if screenshot && (ayu.screenshotAlerts ?? true) {
+                        AyuAlerts.send(context: context, id: event.id, thread: event.threadId, kind: "screenshot", body: ru ? "Telegram сообщил о снимке экрана в чате" : "Telegram reported a screenshot in a chat", sound: !active)
+                    } else if !active && (ayu.localAlertFallback ?? true) {
+                        AyuAlerts.send(context: context, id: event.id, thread: event.threadId, kind: "message", body: ru ? "Новое сообщение" : "New message", sound: true)
+                    }
+                }
                 if UIApplication.shared.applicationState == .active {
                     let chatLocation: NavigateToChatControllerParams.Location
                     if let _ = threadData, let threadId = firstMessage.threadId {
@@ -413,7 +438,7 @@ final class AuthorizedApplicationContext {
                                 }
                             }
                             
-                            if chatIsVisible {
+                            if chatIsVisible || ((ayu.screenshotAlerts ?? true) && firstMessage.media.contains(where: { ($0 as? TelegramMediaAction)?.action == .historyScreenshot })) {
                                 return
                             }
                             
@@ -863,6 +888,7 @@ final class AuthorizedApplicationContext {
         self.context.account.shouldBeServiceTaskMaster.set(.single(.never))
         self.loggedOutDisposable.dispose()
         self.inAppNotificationSettingsDisposable.dispose()
+        self.ayuChangesDisposable.dispose()
         self.notificationMessagesDisposable.dispose()
         self.termsOfServiceUpdatesDisposable.dispose()
         self.passcodeLockDisposable.dispose()

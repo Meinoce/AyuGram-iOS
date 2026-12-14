@@ -131,6 +131,11 @@ public struct AyuSettingsData: Codable, Equatable {
     public var savingExclusions: [String: AyuSavingExclusion] = [:]
 
     // Spy / Message Saving (Anti-Recall)
+    // Optional keys preserve compatibility with previously saved settings.
+    public var localAlertFallback: Bool?
+    public var screenshotAlerts: Bool?
+    public var watchedDialogs: Set<String>?
+    public var watchedForwards: [String: Int]?
     public var saveDeletedMessages: Bool = true
     public var saveMessagesHistory: Bool = true
     public var saveForBots: Bool = false

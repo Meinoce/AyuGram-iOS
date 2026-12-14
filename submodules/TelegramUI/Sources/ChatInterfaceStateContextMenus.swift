@@ -2518,6 +2518,43 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
         if !ayuIsBusinessLinkSetup {
             var ayuItems: [ContextMenuItem] = []
+            if message.id.peerId.namespace == Namespaces.Peer.CloudUser, message.id.peerId != context.account.peerId,
+               message.id.namespace == Namespaces.Message.Cloud, ayuSettings.saveDeletedMessages || ayuSettings.saveMessagesHistory {
+                let key = AyuAlerts.dialogKey(context, message.id.peerId)
+                let enabled = ayuSettings.watchedDialogs?.contains(key) == true
+                let ru = AyuStrings.isRussian(ayuLang)
+                let title = enabled ? (ru ? "Отключить сигналы об изменениях" : "Stop change alerts") : (ru ? "Оповещать о правках и удалениях" : "Alert on edits and deletions")
+                ayuItems.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
+                }, action: { _, finish in
+                    finish(.default)
+                    AyuSettings.shared.update { settings in
+                        var dialogs = settings.watchedDialogs ?? []
+                        if enabled { dialogs.remove(key) } else { dialogs.insert(key) }
+                        settings.watchedDialogs = dialogs
+                    }
+                })))
+            }
+            if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = channel.info,
+               message.id.namespace == Namespaces.Message.Cloud,
+               let counter = message.attributes.compactMap({ $0 as? ForwardCountMessageAttribute }).first {
+                let key = AyuAlerts.watchKey(context, message.id)
+                let watching = ayuSettings.watchedForwards?[key] != nil
+                let ru = AyuStrings.isRussian(ayuLang)
+                let title = watching ? (ru ? "Не следить за пересылками" : "Stop watching forwards") : (ru ? "Следить за пересылками" : "Watch forwards")
+                ayuItems.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.primaryTextColor)
+                }, action: { _, finish in
+                    finish(.default)
+                    AyuSettings.shared.update { settings in
+                        var watched = settings.watchedForwards ?? [:]
+                        watched[key] = watching ? nil : counter.count
+                        settings.watchedForwards = watched
+                    }
+                    let status = watching ? (ru ? "Слежение отключено" : "Watch disabled") : (ru ? "Пересылки проверяются при обновлении поста" : "Forwards checked when this post refreshes")
+                    ayuPresentToast(on: controllerInteraction.navigationController()?.topViewController as? ViewController, text: status, context: context)
+                })))
+            }
 
             if AyuDatabase.shared.hasRevisions(userId: context.account.peerId.toInt64(), dialogId: message.id.peerId.toInt64(), messageId: message.id.id) {
                 ayuItems.append(.action(ContextMenuActionItem(text: AyuStrings.get("EditsHistory", languageCode: ayuLang), icon: { theme in

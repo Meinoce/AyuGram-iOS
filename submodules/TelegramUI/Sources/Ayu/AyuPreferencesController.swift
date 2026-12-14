@@ -625,6 +625,24 @@ public func ayuSpyPreferencesController(context: AccountContext) -> ViewControll
             )
             present(alert)
         }))
+        let ru = AyuStrings.isRussian(lang)
+        list.append(.sectionHeader(40, 4, theme, ru ? "Уведомления и события" : "Alerts and events"))
+        list.append(.action(41, 4, theme, ru ? "Проверить уведомления" : "Test notifications", .generic, {
+            AyuAlerts.check(ru: ru) { report in
+                present(textAlertController(context: context, title: "AyuGram", text: report, actions: [
+                    TextAlertAction(type: .genericAction, title: "OK", action: {})
+                ]))
+            }
+        }))
+        list.append(.toggle(42, 4, theme, ru ? "Резервные уведомления" : "Local fallback alerts", settings.localAlertFallback ?? true, false) { value in
+            AyuSettings.shared.update { $0.localAlertFallback = value }
+        })
+        list.append(.toggle(43, 4, theme, ru ? "Сигналы о скриншотах" : "Screenshot alerts", settings.screenshotAlerts ?? true, false) { value in
+            AyuSettings.shared.update { $0.screenshotAlerts = value }
+        })
+        list.append(.textFooter(44, 4, theme, ru
+            ? "Резервные уведомления работают, пока iOS позволяет AyuGram получать сообщения. Если push работает и появляются дубли, отключите резерв. Скриншоты видны, только когда Telegram прислал событие. Для отслеживания счётчика удерживайте пост канала и выберите «Следить за пересылками»."
+            : "Local alerts work while iOS lets AyuGram receive messages. Disable them if push produces duplicates. Screenshots require an event from Telegram. Long-press a channel post to watch its forward count."))
         return list
     }
 }

@@ -1,7 +1,20 @@
 import Foundation
 import Postbox
+import SwiftSignalKit
 
 public enum AyuMessagesInterceptor {
+    private static let activity = ValuePipe<(PeerId, MessageId, Bool)>()
+
+    public static var incomingChanges: Signal<(PeerId, MessageId, Bool), NoError> {
+        return self.activity.signal()
+    }
+
+    private static func report(_ message: Message, accountPeerId: PeerId, deleted: Bool) {
+        guard message.id.peerId.namespace == Namespaces.Peer.CloudUser, message.id.peerId != accountPeerId,
+              message.flags.contains(.Incoming), message.id.namespace == Namespaces.Message.Cloud else { return }
+        self.activity.putNext((accountPeerId, message.id, deleted))
+    }
+
     public static func shouldSaveForPeer(transaction: Transaction, peerId: PeerId) -> Bool {
         let settings = AyuSettings.shared.data
         let exclusion = AyuSettings.shared.savingExclusion(for: peerId)
@@ -116,7 +129,9 @@ public enum AyuMessagesInterceptor {
                 replyToMessageId: replyToMsgId,
                 entityCreateDate: now
             )
-            AyuDatabase.shared.addDeletedMessage(record)
+            if AyuDatabase.shared.addDeletedMessage(record) {
+                self.report(message, accountPeerId: accountPeerId, deleted: true)
+            }
         }
     }
 
@@ -177,6 +192,8 @@ public enum AyuMessagesInterceptor {
             mediaSummary: mediaSummary,
             entityCreateDate: Int32(Date().timeIntervalSince1970)
         )
-        AyuDatabase.shared.addEditedMessage(record)
+        if AyuDatabase.shared.addEditedMessage(record) {
+            self.report(previousMessage, accountPeerId: accountPeerId, deleted: false)
+        }
     }
 }

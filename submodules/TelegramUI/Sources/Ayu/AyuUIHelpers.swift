@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import UserNotifications
 import Display
 import SwiftSignalKit
 import TelegramCore
@@ -177,4 +178,74 @@ public func ayuPresentToast(on controller: ViewController?, text: String, contex
         action: { _ in return false }
     )
     controller?.present(undo, in: .current)
+}
+
+// Only IDs are used for routing. Never copy sender names or message text to the lock screen.
+enum AyuAlerts {
+    static func send(context: AccountContext, id: EngineMessage.Id, thread: Int64?, kind: String, body: String, sound: Bool) {
+        let content = UNMutableNotificationContent()
+        content.title = "AyuGram"
+        content.body = body
+        if sound { content.sound = .default }
+        let account = String(context.account.id.rawValue)
+        let peer = String(id.peerId.toInt64())
+        content.threadIdentifier = "ayu.\(account).\(peer)"
+        content.userInfo = ["accountId": account, "peerId": peer, "messageId.namespace": id.namespace, "messageId.id": id.id]
+        if let thread { content.userInfo["threadId"] = thread }
+        let archive = kind == "edit" || kind == "delete"
+        let key = archive ? content.threadIdentifier + "." + kind : "\(content.threadIdentifier).\(kind).\(id.namespace).\(id.id)"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: key, content: content, trigger: archive ? UNTimeIntervalNotificationTrigger(timeInterval: 1.5, repeats: false) : nil), withCompletionHandler: nil)
+    }
+
+    static func dialogKey(_ context: AccountContext, _ peer: EnginePeer.Id) -> String {
+        return String(context.account.id.rawValue) + "." + String(peer.toInt64())
+    }
+
+    static func watchKey(_ context: AccountContext, _ id: EngineMessage.Id) -> String {
+        return "\(context.account.id.rawValue).\(id.peerId.toInt64()).\(id.id)"
+    }
+
+    static func check(ru: Bool, present: @escaping (String) -> Void) {
+        let center = UNUserNotificationCenter.current()
+        UIApplication.shared.registerForRemoteNotifications()
+        center.getNotificationSettings { settings in
+            DispatchQueue.main.async {
+                let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+                let registered = UIApplication.shared.isRegisteredForRemoteNotifications
+                let bundle = Bundle.main.bundleIdentifier ?? "?"
+                var profile = ru ? "не удалось прочитать" : "unknown"
+                if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+                   let data = try? Data(contentsOf: url),
+                   let start = data.range(of: Data("<?xml".utf8)),
+                   let end = data.range(of: Data("</plist>".utf8)), start.lowerBound < end.upperBound,
+                   let plist = try? PropertyListSerialization.propertyList(from: data[start.lowerBound..<end.upperBound], options: [], format: nil) as? [String: Any],
+                   let entitlements = plist["Entitlements"] as? [String: Any],
+                   let appId = entitlements["application-identifier"] as? String {
+                    if !appId.hasSuffix("." + bundle) {
+                        profile = ru ? "App ID не совпадает с Bundle ID" : "App ID mismatch"
+                    } else {
+                        profile = entitlements["aps-environment"] as? String ?? (ru ? "нет aps-environment" : "missing aps-environment")
+                    }
+                }
+                let permission = allowed ? (ru ? "разрешены" : "allowed") : (ru ? "нет разрешения" : "not authorized")
+                let token = registered ? (ru ? "регистрация есть" : "registered") : (ru ? "нет регистрации" : "not registered")
+                let report = "\(bundle)\niOS: \(permission)\nAPNs: \(token)\n\(ru ? "Профиль" : "Profile"): \(profile)"
+                guard allowed else {
+                    present(report + (ru ? "\nПроверьте Настройки iOS → Уведомления → AyuGram." : "\nCheck iOS Settings → Notifications → AyuGram."))
+                    return
+                }
+                let content = UNMutableNotificationContent()
+                content.title = "AyuGram"
+                content.body = ru ? "Локальное уведомление работает. Доставка с сервера не проверена." : "Local alerts work. Server delivery is untested."
+                content.sound = .default
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+                center.add(UNNotificationRequest(identifier: "ayu.test", content: content, trigger: trigger)) { error in
+                    DispatchQueue.main.async {
+                        let result = error == nil ? (ru ? "Локальный тест через 3 секунды." : "Local test in 3 seconds.") : (ru ? "Ошибка локального теста." : "Local test failed.")
+                        present(report + "\n" + result)
+                    }
+                }
+            }
+        }
+    }
 }

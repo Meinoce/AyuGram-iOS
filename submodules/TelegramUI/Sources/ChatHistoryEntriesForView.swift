@@ -189,6 +189,52 @@ private func appendAyuHistory(
     }
 }
 
+// Compare server-supplied counts only for posts explicitly watched by this account.
+// A count cannot reveal the sender, recipient, or the time of an individual forward.
+private func appendForwardNotices(entries: inout [ChatHistoryEntry], context: AccountContext, presentation: ChatPresentationData, watched: [String: Int]) {
+    guard !watched.isEmpty else { return }
+    let ru = AyuStrings.isRussian(presentation.strings.baseLanguageCode)
+    var result: [ChatHistoryEntry] = []
+    for entry in entries {
+        result.append(entry)
+        let messages: [Message]
+        switch entry {
+        case let .MessageEntry(message, _, _, _, _, _): messages = [message]
+        case let .MessageGroupEntry(_, group, _): messages = group.map { $0.0 }
+        default: continue
+        }
+        for message in messages where message.id.namespace == Namespaces.Message.Cloud {
+            let key = AyuAlerts.watchKey(context, message.id)
+            guard let baseline = watched[key],
+                  let count = message.attributes.compactMap({ $0 as? ForwardCountMessageAttribute }).first?.count else { continue }
+            if count > baseline {
+                let id = message.id
+                DispatchQueue.main.async {
+                    guard let previous = AyuSettings.shared.data.watchedForwards?[key], count > previous else { return }
+                    AyuSettings.shared.update { $0.watchedForwards?[key] = count }
+                    let body = ru ? "Пересылки поста: \(previous) → \(count)" : "Post forwards: \(previous) → \(count)"
+                    AyuAlerts.send(context: context, id: id, thread: nil, kind: "forwards", body: body, sound: false)
+                }
+            }
+            let text = ru ? "Отслеживание · Пересылок: \(count)" : "Watching · Forwards: \(count)"
+            let notice = Message(
+                stableId: 0x60000000 | (message.stableId & 0x1fffffff), stableVersion: UInt32(clamping: count),
+                id: MessageId(peerId: message.id.peerId, namespace: -103, id: message.id.id),
+                globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: message.threadId,
+                timestamp: message.timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [],
+                customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [],
+                media: [TelegramMediaAction(action: .customText(text: text, entities: [], additionalAttributes: nil))],
+                peers: message.peers, associatedMessages: SimpleDictionary<MessageId, Message>(), associatedMessageIds: [],
+                associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]
+            )
+            var attributes = ChatMessageEntryAttributes()
+            attributes.archiveIndex = entry.index
+            result.append(.MessageEntry(notice, presentation, true, nil, .none, attributes))
+        }
+    }
+    entries = result
+}
+
 func chatHistoryEntriesForView(
     currentState: ChatHistoryEntriesForViewState,
     context: AccountContext,
@@ -529,6 +575,9 @@ func chatHistoryEntriesForView(
     
     if !isMusicPlaylist && !skipViewOnceMedia {
         appendAyuHistory(state: &currentState, entries: &entries, view: view, location: location, subject: subject, accountId: context.account.peerId, chatPeer: chatPeer, presentation: presentationData, blocked: blockedAuthors, settings: ayuSettings)
+        if subject == nil, view.tag == nil, let watched = ayuSettings.watchedForwards {
+            appendForwardNotices(entries: &entries, context: context, presentation: presentationData, watched: watched)
+        }
     }
 
     var addBotForumHeader = false
