@@ -26,7 +26,9 @@ final class AyuDesk {
 
     static func show(_ title: String, _ text: String, _ actions: [Action] = [], inputs: [String] = [], submit: (([String]) -> Void)? = nil) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
-            guard var top = UIApplication.shared.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            guard let window = scenes.first(where: { $0.activationState == .foregroundActive })?.windows.first(where: { $0.isKeyWindow }),
+                  var top = window.rootViewController else { return }
             while let next = top.presentedViewController { top = next }
             let alert = UIAlertController(title: title, message: text, preferredStyle: .alert)
             for label in inputs {
