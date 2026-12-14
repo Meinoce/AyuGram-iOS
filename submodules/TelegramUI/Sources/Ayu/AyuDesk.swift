@@ -2,7 +2,6 @@ import Foundation
 import UIKit
 import Vision
 import UserNotifications
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import AccountContext
@@ -54,9 +53,9 @@ final class AyuDesk {
     static func start(_ context: AccountContext) {
         let user = context.account.peerId.toInt64()
         let prefix = "\(context.account.id.int64)."
-        let watched = (AyuSettings.shared.data.watchedDialogs ?? []).compactMap { key -> PeerId? in
+        let watched = (AyuSettings.shared.data.watchedDialogs ?? []).compactMap { key -> EnginePeer.Id? in
             guard key.hasPrefix(prefix), let value = Int64(key.dropFirst(prefix.count)) else { return nil }
-            return PeerId(value)
+            return EnginePeer.Id(value)
         }
         AyuMessagesInterceptor.checkWatched(account: context.account, peers: watched)
         DispatchQueue.global(qos: .utility).async { AyuDatabase.shared.sweep(user: user) }
@@ -80,14 +79,7 @@ final class AyuDesk {
 
     func local(_ done: @escaping ([EngineRawMessage]) -> Void) {
         let peer = m.id.peerId
-        let _ = (context.account.postbox.transaction { transaction -> [EngineRawMessage] in
-            var list: [EngineRawMessage] = []
-            transaction.scanTopMessages(peerId: peer, namespace: Namespaces.Message.Cloud, limit: 1500) { item in
-                list.append(item)
-                return true
-            }
-            return list
-        } |> deliverOnMainQueue).startStandalone(next: done)
+        let _ = (context.engine.messages.ayuLocalHistory(peer: peer) |> deliverOnMainQueue).startStandalone(next: done)
     }
 
     static func date(_ seconds: Int32) -> String {
@@ -119,7 +111,7 @@ final class AyuDesk {
         ])
     }
 
-    static func recipientWarning(_ context: AccountContext, _ peer: PeerId, _ name: String, _ draft: String) -> String? {
+    static func recipientWarning(_ context: AccountContext, _ peer: EnginePeer.Id, _ name: String, _ draft: String) -> String? {
         let user = context.account.peerId.toInt64()
         let rules = UserDefaults.standard.dictionary(forKey: "ayu.project.\(user)") as? [String: [String]] ?? [:]
         let matches = rules.keys.filter { draft.localizedCaseInsensitiveContains($0) && rules[$0]?.contains(String(peer.toInt64())) != true }
@@ -169,14 +161,16 @@ final class AyuDesk {
             func norm(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace } }
             let a = norm(words[0]), b = norm(words[1])
             let rows = self.db.recentEdits(user: self.user, chat: self.chat)
-            let _ = (self.context.account.postbox.transaction { transaction -> [AyuDesk.Action] in
+            let ids = Array(Set(rows.map { $0.messageId }))
+            let _ = (self.context.engine.messages.ayuLocalHistory(peer: self.m.id.peerId, ids: ids)
+            |> map { messages -> [AyuDesk.Action] in
+                let texts = Dictionary(uniqueKeysWithValues: messages.map { ($0.id.id, $0.text) })
                 var latest = [Int32: String]()
                 var actions: [AyuDesk.Action] = []
                 for row in rows {
-                    let id = MessageId(peerId: self.m.id.peerId, namespace: Namespaces.Message.Cloud, id: row.messageId)
                     defer { latest[row.messageId] = row.text }
                     guard a.isEmpty || norm(row.text).contains(a),
-                          let next = latest[row.messageId] ?? transaction.getMessage(id)?.text else { continue }
+                          let next = latest[row.messageId] ?? texts[row.messageId] else { continue }
                     if b.isEmpty {
                         if !a.isEmpty && norm(next).contains(a) { continue }
                     } else if !norm(next).contains(b) { continue }
@@ -246,7 +240,7 @@ final class AyuDesk {
         }
     }
 
-    func preview(_ id: String, _ term: String, _ list: [EngineRawMessage], _ mine: Set<MessageId>, _ keep: Bool) {
+    func preview(_ id: String, _ term: String, _ list: [EngineRawMessage], _ mine: Set<EngineMessage.Id>, _ keep: Bool) {
         let important = prefs.stringArray(forKey: "ayu.important." + key) ?? []
         var count = 0, replies = 0, mentions = 0, contacts = 0
         for item in list {
@@ -280,12 +274,7 @@ final class AyuDesk {
             })
         ]
         guard !sources.isEmpty else { Self.show("Встреча", "Добавьте сообщения о времени, месте и участниках через их меню.", actions); return }
-        let _ = (context.account.postbox.transaction { transaction -> [EngineRawMessage] in
-            sources.compactMap { token -> EngineRawMessage? in
-                guard let value = Int32(token) else { return nil }
-                return transaction.getMessage(MessageId(peerId: self.m.id.peerId, namespace: Namespaces.Message.Cloud, id: value))
-            }
-        } |> deliverOnMainQueue).startStandalone(next: { messages in
+        let _ = (context.engine.messages.ayuLocalHistory(peer: m.id.peerId, ids: sources.compactMap { Int32($0) }) |> deliverOnMainQueue).startStandalone(next: { messages in
             let version = messages.map { "\($0.id.id)-\($0.attributes.compactMap { ($0 as? EditedMessageAttribute)?.date }.first ?? $0.timestamp)" }
             let old = self.prefs.stringArray(forKey: id + ".version")
             let changed = old != nil && old != version
@@ -316,7 +305,7 @@ final class AyuDesk {
         })
     }
 
-    static func received(_ context: AccountContext, _ id: MessageId, _ text: String, _ active: Bool) {
+    static func received(_ context: AccountContext, _ id: EngineMessage.Id, _ text: String, _ active: Bool) {
         guard text.hasPrefix("AYU-") else { return }
         let name = "ayu.test." + AyuAlerts.dialogKey(context, id.peerId)
         let defaults = UserDefaults.standard
@@ -406,7 +395,7 @@ final class AyuDesk {
                     guard let photo = media as? TelegramMediaImage else { continue }
                     guard scanned < 5, !item.containsSecretMedia, !item.isCopyProtected(),
                           let rep = largestImageRepresentation(photo.representations),
-                          let path = context.account.postbox.mediaBox.completedResourcePath(rep.resource) else {
+                          let path = context.engine.resources.completedResourcePath(id: EngineMediaResource(rep.resource).id) else {
                         notes.append("Фото не проверено")
                         continue
                     }

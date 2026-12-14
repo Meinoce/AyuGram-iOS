@@ -255,3 +255,21 @@ public enum AyuMessagesInterceptor {
         }
     }
 }
+
+extension TelegramEngine.Messages {
+    public func ayuLocalHistory(peer: EnginePeer.Id, ids: [Int32]? = nil) -> Signal<[EngineRawMessage], NoError> {
+        return self.account.postbox.transaction { transaction -> [EngineRawMessage] in
+            if let ids {
+                return ids.compactMap { value in
+                    transaction.getMessage(MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: value))
+                }
+            }
+            var list: [EngineRawMessage] = []
+            transaction.scanTopMessages(peerId: peer, namespace: Namespaces.Message.Cloud, limit: 1500) { item in
+                list.append(item)
+                return true
+            }
+            return list
+        }
+    }
+}
