@@ -182,6 +182,7 @@ public func ayuPresentToast(on controller: ViewController?, text: String, contex
 
 // Only IDs are used for routing. Never copy sender names or message text to the lock screen.
 enum AyuAlerts {
+    static let registrationError = Atomic<Int?>(value: nil)
     static func send(context: AccountContext, id: EngineMessage.Id, thread: Int64?, kind: String, body: String, sound: Bool) {
         let content = UNMutableNotificationContent()
         content.title = "AyuGram"
@@ -207,7 +208,6 @@ enum AyuAlerts {
 
     static func check(ru: Bool, present: @escaping (String) -> Void) {
         let center = UNUserNotificationCenter.current()
-        UIApplication.shared.registerForRemoteNotifications()
         center.getNotificationSettings { settings in
             DispatchQueue.main.async {
                 let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
@@ -229,7 +229,12 @@ enum AyuAlerts {
                 }
                 let permission = allowed ? (ru ? "разрешены" : "allowed") : (ru ? "нет разрешения" : "not authorized")
                 let token = registered ? (ru ? "регистрация есть" : "registered") : (ru ? "нет регистрации" : "not registered")
-                let report = "\(bundle)\niOS: \(permission)\nAPNs: \(token)\n\(ru ? "Профиль" : "Profile"): \(profile)"
+                let errorCode = registrationError.with { $0 }
+                let status = errorCode.map { (ru ? "Ошибка " : "Error ") + String($0) } ?? token
+                let alerts = settings.alertSetting == .enabled ? "✓" : "—"
+                let sound = settings.soundSetting == .enabled ? "✓" : "—"
+                let options = ru ? "Баннеры \(alerts) · Звук \(sound)" : "Alerts \(alerts) · Sound \(sound)"
+                let report = "\(bundle)\niOS: \(permission)\n\(options)\nAPNs: \(status)\n\(ru ? "Профиль" : "Profile"): \(profile)"
                 guard allowed else {
                     present(report + (ru ? "\nПроверьте Настройки iOS → Уведомления → AyuGram." : "\nCheck iOS Settings → Notifications → AyuGram."))
                     return

@@ -2248,8 +2248,15 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 return (update, blocked)
             }
         }
+        let watchedPosts = AyuSettings.shared.signal
+        |> map { settings -> Set<String> in
+            return Set((settings.watchedForwards ?? [:]).keys)
+        }
+        |> distinctUntilChanged
+        let historyWithWatches = combineLatest(filteredHistory, watchedPosts)
+        |> map { history, _ in return history }
         let historyViewTransitionDisposable = (combineLatest(queue: messageViewQueue,
-            filteredHistory |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_historyViewUpdate"),
+            historyWithWatches |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_historyViewUpdate"),
             self.chatPresentationDataPromise.get() |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_chatPresentationData"),
             selectedMessages |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_selectedMessages"),
             updatingMedia |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_updatingMedia"),

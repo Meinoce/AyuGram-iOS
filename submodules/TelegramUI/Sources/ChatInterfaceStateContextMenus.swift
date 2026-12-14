@@ -2519,15 +2519,35 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         if !ayuIsBusinessLinkSetup {
             var ayuItems: [ContextMenuItem] = []
             if message.id.peerId.namespace == Namespaces.Peer.CloudUser, message.id.peerId != context.account.peerId,
-               message.id.namespace == Namespaces.Message.Cloud, ayuSettings.saveDeletedMessages || ayuSettings.saveMessagesHistory {
+               message.id.namespace == Namespaces.Message.Cloud {
                 let key = AyuAlerts.dialogKey(context, message.id.peerId)
                 let enabled = ayuSettings.watchedDialogs?.contains(key) == true
                 let ru = AyuStrings.isRussian(ayuLang)
-                let title = enabled ? (ru ? "Отключить сигналы об изменениях" : "Stop change alerts") : (ru ? "Оповещать о правках и удалениях" : "Alert on edits and deletions")
+                let exclusion = AyuSettings.shared.savingExclusion(for: message.id.peerId)
+                let isBot = (message.peers[message.id.peerId] as? TelegramUser)?.botInfo != nil
+                let defaultAllowed = ayuSettings.savingMode != .onlySelected && (isBot ? ayuSettings.saveForBots : ayuSettings.saveInPrivateChats)
+                let allowed = exclusion == .alwaysSave || (exclusion == .useDefault && defaultAllowed)
+                let title: String
+                if enabled {
+                    title = ru ? "Отключить сигналы об изменениях" : "Stop change alerts"
+                } else if !allowed || (!ayuSettings.saveDeletedMessages && !ayuSettings.saveMessagesHistory) {
+                    title = ru ? "Почему сигналы недоступны?" : "Why are change alerts unavailable?"
+                } else if ayuSettings.saveDeletedMessages && ayuSettings.saveMessagesHistory {
+                    title = ru ? "Оповещать о правках и удалениях" : "Alert on edits and deletions"
+                } else if ayuSettings.saveDeletedMessages {
+                    title = ru ? "Оповещать об удалениях" : "Alert on deletions"
+                } else {
+                    title = ru ? "Оповещать о правках" : "Alert on edits"
+                }
                 ayuItems.append(.action(ContextMenuActionItem(text: title, icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
                 }, action: { _, finish in
                     finish(.default)
+                    guard enabled || (allowed && (ayuSettings.saveDeletedMessages || ayuSettings.saveMessagesHistory)) else {
+                        let reason = ru ? "Включите сохранение удалений или правок для этого чата в настройках AyuGram" : "Enable saved edits or deletions for this chat in AyuGram settings"
+                        ayuPresentToast(on: controllerInteraction.navigationController()?.topViewController as? ViewController, text: reason, context: context)
+                        return
+                    }
                     AyuSettings.shared.update { settings in
                         var dialogs = settings.watchedDialogs ?? []
                         if enabled { dialogs.remove(key) } else { dialogs.insert(key) }

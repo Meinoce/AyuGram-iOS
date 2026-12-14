@@ -3,6 +3,14 @@
 Guidance for coding agents working in this repository. The project guide is [`CLAUDE.md`](CLAUDE.md): how to build,
 which simulators to use, how to drive them (XcodeBuildMCP) and the invariants of each subsystem. Read it first.
 
+## Pre-build review for AyuGram iOS
+
+Before every new AyuGram build initiated by Codex, including local builds, pushes that trigger Actions, workflow dispatches and retries, delegate an independent review to the project subagent `prebuild_reviewer`. In sessions without a named role selector, spawn a read-only reviewer with the instructions from `.codex/agents/prebuild_reviewer.toml`. This applies to the lead agent only. Reviewers must not recursively delegate or start builds.
+
+Give the reviewer the candidate commit or working tree, the last successful build's SHA, the requested behavior, the target toolchain and any previous failure logs. Wait for its verdict before triggering the build. Fix confirmed blockers and repeat the review on the updated candidate. If the code changes after review, have the reviewer check the delta too. For a retry of the same commit, review the failure and confirm the candidate is unchanged. If delegation is unavailable, state that explicitly and perform the same checks locally without claiming independent review.
+
+Summarize findings, changes and remaining risks in Russian. Keep optional improvements separate. Do not silently expand the feature scope. This review does not replace compilation, device tests or monitoring GitHub Actions.
+
 ## Visual features and animations: judge them from recorded frames
 
 A green build and passing unit tests say nothing about how a change looks or moves. For any visual change, and always

@@ -349,7 +349,13 @@ final class AuthorizedApplicationContext {
                           event.forwardInfo?.flags.contains(.isImported) != true,
                           !event.attributes.contains(where: { ($0 as? NotificationInfoMessageAttribute)?.flags.contains(.muted) == true }) else { continue }
                     let screenshot = event.media.contains { ($0 as? TelegramMediaAction)?.action == .historyScreenshot }
-                    if screenshot && (ayu.screenshotAlerts ?? true) {
+                    if screenshot {
+                        guard ayu.screenshotAlerts ?? true else { continue }
+                        // Outside the visible conversation the in-app banner already handles this event.
+                        if active {
+                            guard let visible = strongSelf.rootController.topViewController as? ChatControllerImpl,
+                                  visible.traceVisibility(), visible.chatLocation.peerId == event.id.peerId else { continue }
+                        }
                         AyuAlerts.send(context: context, id: event.id, thread: event.threadId, kind: "screenshot", body: ru ? "Telegram сообщил о снимке экрана в чате" : "Telegram reported a screenshot in a chat", sound: !active)
                     } else if !active && (ayu.localAlertFallback ?? true) {
                         AyuAlerts.send(context: context, id: event.id, thread: event.threadId, kind: "message", body: ru ? "Новое сообщение" : "New message", sound: true)
@@ -438,7 +444,7 @@ final class AuthorizedApplicationContext {
                                 }
                             }
                             
-                            if chatIsVisible || ((ayu.screenshotAlerts ?? true) && firstMessage.media.contains(where: { ($0 as? TelegramMediaAction)?.action == .historyScreenshot })) {
+                            if chatIsVisible || (ayu.screenshotAlerts == false && firstMessage.media.contains(where: { ($0 as? TelegramMediaAction)?.action == .historyScreenshot })) {
                                 return
                             }
                             
