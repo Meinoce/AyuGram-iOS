@@ -42,16 +42,7 @@ private func managedRecentMedia(postbox: Postbox, network: Network, collectionId
                         var finalItems = items
                         if collectionId == Namespaces.OrderedItemList.CloudRecentStickers && AyuSettings.shared.data.unlimitedRecentStickers {
                             let existing = transaction.getOrderedListItems(collectionId: collectionId)
-                            for entry in existing {
-                                let id = entry.id.makeData()
-                                if !existingIds.contains(id) {
-                                    existingIds.insert(id)
-                                    finalItems.append(entry)
-                                    if finalItems.count >= 200 {
-                                        break
-                                    }
-                                }
-                            }
+                            finalItems = Array(uniqueOrderedListItems(items + existing).prefix(200))
                         }
                         transaction.replaceOrderedItemListItems(collectionId: collectionId, items: finalItems)
                     }
