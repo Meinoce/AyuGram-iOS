@@ -187,7 +187,7 @@ enum AyuAlerts {
         content.title = "AyuGram"
         content.body = body
         if sound { content.sound = .default }
-        let account = String(context.account.id.rawValue)
+        let account = String(context.account.id.int64)
         let peer = String(id.peerId.toInt64())
         content.threadIdentifier = "ayu.\(account).\(peer)"
         content.userInfo = ["accountId": account, "peerId": peer, "messageId.namespace": id.namespace, "messageId.id": id.id]
@@ -198,11 +198,11 @@ enum AyuAlerts {
     }
 
     static func dialogKey(_ context: AccountContext, _ peer: EnginePeer.Id) -> String {
-        return String(context.account.id.rawValue) + "." + String(peer.toInt64())
+        return String(context.account.id.int64) + "." + String(peer.toInt64())
     }
 
     static func watchKey(_ context: AccountContext, _ id: EngineMessage.Id) -> String {
-        return "\(context.account.id.rawValue).\(id.peerId.toInt64()).\(id.id)"
+        return "\(context.account.id.int64).\(id.peerId.toInt64()).\(id.id)"
     }
 
     static func check(ru: Bool, present: @escaping (String) -> Void) {
