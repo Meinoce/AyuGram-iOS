@@ -1571,7 +1571,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
         }
         
-        let isSecret = self.chatPresentationInterfaceState.copyProtectionEnabled || self.chatLocation.peerId?.namespace == Namespaces.Peer.SecretChat || self.chatLocation.peerId?.isVerificationCodes == true
+        var protectChat = self.chatPresentationInterfaceState.copyProtectionEnabled
+        if let channel = self.chatPresentationInterfaceState.renderedPeer?.peer as? TelegramChannel, case .broadcast = channel.info, channel.id == self.chatLocation.peerId {
+            protectChat = false
+        }
+        let isSecret = protectChat || self.chatLocation.peerId?.namespace == Namespaces.Peer.SecretChat || self.chatLocation.peerId?.isVerificationCodes == true
         if self.historyNodeContainer.isSecret != isSecret {
             #if DEBUG
             self.historyNodeContainer.isSecret = false

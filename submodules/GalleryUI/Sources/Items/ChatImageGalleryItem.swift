@@ -464,7 +464,7 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
         self.translateToLanguage = translateToLanguage
         self.peerIsCopyProtected = peerIsCopyProtected
         self.isSecret = isSecret
-        self.imageNode.captureProtected = message.id.peerId.namespace == Namespaces.Peer.SecretChat || message.isCopyProtected() || peerIsCopyProtected || isSecret || message.paidContent != nil
+        self.imageNode.captureProtected = message.id.peerId.namespace == Namespaces.Peer.SecretChat || message.ayuProtectMedia(peerProtected: peerIsCopyProtected) || isSecret || message.paidContent != nil || message.containsSecretMedia || message.minAutoremoveOrClearTimeout == viewOnceTimeout
         self.updateFooter(animated: false)
         
         var title: String?
@@ -766,12 +766,17 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
                             })
                         })
                     })))
-                    
+                }
+
+                if !message.ayuProtectMedia(peerProtected: self.peerIsCopyProtected), !message.containsSecretMedia,
+                   message.minAutoremoveOrClearTimeout != viewOnceTimeout, message.paidContent == nil, let media = self.contextAndMedia?.1 {
                     items.append(.action(ContextMenuActionItem(text: self.presentationData.strings.Gallery_SaveImage, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Download"), color: theme.actionSheet.primaryTextColor) }, action: { [weak self] _, f in
                         f(.default)
                                                 
-                        let _ = (SaveToCameraRoll.saveToCameraRoll(context: context, userLocation: .peer(message.id.peerId), mediaReference: media)
+                        let receipt = CameraRollReceipt()
+                        let _ = (SaveToCameraRoll.saveToCameraRoll(context: context, userLocation: .peer(message.id.peerId), mediaReference: media, receipt: receipt)
                         |> deliverOnMainQueue).start(completed: { [weak self] in
+                            guard receipt.saved else { return }
                             guard let strongSelf = self else {
                                 return
                             }

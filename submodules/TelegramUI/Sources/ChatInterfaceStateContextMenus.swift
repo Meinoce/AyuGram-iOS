@@ -1543,15 +1543,18 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
         }
         
-        if resourceAvailable, !message.containsSecretMedia && !isCopyProtected {
+        let ordinaryPost = message.ayuOrdinaryChannelPost
+        if (resourceAvailable || ordinaryPost), !message.containsSecretMedia, message.paidContent == nil,
+           !message.media.contains(where: { $0 is TelegramMediaInvoice }),
+           message.minAutoremoveOrClearTimeout != viewOnceTimeout, ordinaryPost || !isCopyProtected {
             var mediaReference: AnyMediaReference?
             var isVideo = false
             for media in message.effectiveMedia {
                 if let image = media as? TelegramMediaImage, let _ = largestImageRepresentation(image.representations) {
-                    mediaReference = ImageMediaReference.standalone(media: image).abstract
+                    mediaReference = ImageMediaReference.message(message: MessageReference(message), media: image).abstract
                     break
-                } else if let file = media as? TelegramMediaFile, file.isVideo {
-                    mediaReference = FileMediaReference.standalone(media: file).abstract
+                } else if let file = media as? TelegramMediaFile, file.isVideo || (ordinaryPost && file.mimeType.hasPrefix("video/")) {
+                    mediaReference = FileMediaReference.message(message: MessageReference(message), media: file).abstract
                     isVideo = true
                     break
                 }
@@ -1560,8 +1563,10 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 actions.append(.action(ContextMenuActionItem(text: isVideo ? chatPresentationInterfaceState.strings.Gallery_SaveVideo : chatPresentationInterfaceState.strings.Gallery_SaveImage, icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.actionSheet.primaryTextColor)
                 }, action: { _, f in
-                    let _ = (saveToCameraRoll(context: context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference)
+                    let receipt = CameraRollReceipt()
+                    let _ = (saveToCameraRoll(context: context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference, receipt: receipt)
                              |> deliverOnMainQueue).startStandalone(completed: {
+                                 guard receipt.saved else { return }
                         Queue.mainQueue().after(0.2) {
                             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
                             controllerInteraction.presentControllerInCurrent(UndoOverlayController(presentationData: presentationData, content: .mediaSaved(text: isVideo ? presentationData.strings.Gallery_VideoSaved : presentationData.strings.Gallery_ImageSaved), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return true }), nil)

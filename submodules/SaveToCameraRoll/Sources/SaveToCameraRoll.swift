@@ -97,7 +97,15 @@ public func fetchMediaData(context: AccountContext, userLocation: MediaResourceU
     }
 }
 
-public func saveToCameraRoll(context: AccountContext, userLocation: MediaResourceUserLocation, customUserContentType: MediaResourceUserContentType? = nil, mediaReference: AnyMediaReference, video: AnyMediaReference? = nil) -> Signal<Float, NoError> {
+/// One receipt per save operation. Fetch progress reaching 100% is not a Photos commit.
+public final class CameraRollReceipt {
+    private let committed = Atomic<Bool>(value: false)
+    public init() {}
+    public var saved: Bool { return self.committed.with { $0 } }
+    fileprivate func markSaved() { _ = self.committed.swap(true) }
+}
+
+public func saveToCameraRoll(context: AccountContext, userLocation: MediaResourceUserLocation, customUserContentType: MediaResourceUserContentType? = nil, mediaReference: AnyMediaReference, video: AnyMediaReference? = nil, receipt: CameraRollReceipt? = nil) -> Signal<Float, NoError> {
     let mediaData: Signal<(FetchMediaDataState, Bool), NoError> = fetchMediaData(context: context, userLocation: userLocation, customUserContentType: customUserContentType, mediaReference: mediaReference)
     let videoData: Signal<FetchMediaDataState?, NoError>
     if let video {
@@ -156,37 +164,52 @@ public func saveToCameraRoll(context: AccountContext, userLocation: MediaResourc
                     if isImage, let videoData, let imageData = try? Data(contentsOf: URL(fileURLWithPath: mainData.path)) {
                         let id = UUID().uuidString
 
-                        let jpegWithID = addAssetIdentifierToJPEG(imageData, assetIdentifier: id)!
+                        guard let jpegWithID = addAssetIdentifierToJPEG(imageData, assetIdentifier: id) else {
+                            subscriber.putCompletion()
+                            return
+                        }
                         let outputVideoURL = URL(fileURLWithPath: NSTemporaryDirectory() + "\(id).mov")
 
                         try? FileManager.default.copyItem(atPath: videoData.path, toPath: tempVideoPath)
 
                         addAssetIdentifierToVideo(inputURL: URL(fileURLWithPath: tempVideoPath), outputURL: outputVideoURL, assetIdentifier: id) { success in
-                            guard success else { return }
+                            guard success else {
+                                let _ = try? FileManager.default.removeItem(atPath: tempVideoPath)
+                                subscriber.putCompletion()
+                                return
+                            }
 
                             PHPhotoLibrary.shared().performChanges({
                                 let request = PHAssetCreationRequest.forAsset()
 
                                 request.addResource(with: .photo, data: jpegWithID, options: nil)
                                 request.addResource(with: .pairedVideo, fileURL: outputVideoURL, options: nil)
-                            }, completionHandler: { _, error in
+                            }, completionHandler: { success, _ in
+                                if success { receipt?.markSaved() }
+                                let _ = try? FileManager.default.removeItem(at: outputVideoURL)
                                 let _ = try? FileManager.default.removeItem(atPath: tempVideoPath)
                                 subscriber.putNext(1.0)
                                 subscriber.putCompletion()
                             })
                         }
                     } else {
+                        if isImage && videoData != nil {
+                            subscriber.putCompletion()
+                            return
+                        }
+                        let requested = Atomic<Bool>(value: false)
                         PHPhotoLibrary.shared().performChanges({
                             if isImage {
                                 if let imageData = try? Data(contentsOf: URL(fileURLWithPath: mainData.path)) {
                                     PHAssetCreationRequest.forAsset().addResource(with: .photo, data: imageData, options: nil)
+                                    _ = requested.swap(true)
                                 }
-                            } else {
-                                if let _ = try? FileManager.default.copyItem(atPath: mainData.path, toPath: tempVideoPath) {
-                                    PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: URL(fileURLWithPath: tempVideoPath))
-                                }
+                            } else if (try? FileManager.default.copyItem(atPath: mainData.path, toPath: tempVideoPath)) != nil,
+                                      PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: URL(fileURLWithPath: tempVideoPath)) != nil {
+                                _ = requested.swap(true)
                             }
-                        }, completionHandler: { _, error in
+                        }, completionHandler: { success, error in
+                            if success && requested.with({ $0 }) { receipt?.markSaved() }
                             if let error {
                                 print("\(error)")
                             }

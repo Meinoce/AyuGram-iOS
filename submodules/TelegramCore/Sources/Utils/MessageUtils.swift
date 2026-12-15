@@ -559,6 +559,24 @@ public extension Message {
         }
     }
     
+    // Local viewing only. Do not change the flags used by Telegram for forwarding.
+    var ayuOrdinaryChannelPost: Bool {
+        guard self.id.namespace == Namespaces.Message.Cloud,
+              let channel = self.peers[self.id.peerId] as? TelegramChannel,
+              case .broadcast = channel.info,
+              !self.containsSecretMedia, self.minAutoremoveOrClearTimeout != viewOnceTimeout,
+              !self.media.contains(where: { $0 is TelegramMediaInvoice || $0 is TelegramMediaPaidContent }) else { return false }
+        return self.media.contains { media in
+            if media is TelegramMediaImage { return true }
+            guard let file = media as? TelegramMediaFile else { return false }
+            return file.isVideo || file.mimeType.hasPrefix("video/")
+        }
+    }
+
+    func ayuProtectMedia(peerProtected: Bool) -> Bool {
+        return !self.ayuOrdinaryChannelPost && (peerProtected || self.isCopyProtected())
+    }
+
     func isCopyProtected() -> Bool {
         if self.flags.contains(.CopyProtected) {
             return true
